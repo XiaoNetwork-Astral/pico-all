@@ -15,26 +15,45 @@
 
 ## 下载与安装
 
-从 [Releases](https://github.com/XiaoNetwork-Astral/pico-all/releases/latest) 下载 `pico_all-8.3-unsigned.uf2`
+从 [Releases](https://github.com/XiaoNetwork-Astral/pico-all/releases/latest) 下载未签名的 UF2。下方命令以 8.4 为例，使用时请替换为实际文件名。
 
 > [!WARNING]
-> 发布的固件未签名，需要自行签名后再安装；可使用 **PicoForge All → 固件**，选择本地签名密钥进行签名；已开启安全启动的设备必须使用原来的受信任密钥，请妥善离线备份
+> 请在安装前使用 **PicoForge All → 固件** 在本地签名。已开启安全启动的设备需要使用它已经信任的签名密钥，请妥善离线备份。
 
 1. 安装 [picotool 2.3.1+](https://github.com/raspberrypi/picotool/releases)，将其加入 PATH，或设置 `PICOTOOL` 环境变量
 2. 打开 PicoForge All → 固件，选择 UF2 文件和 secp256k1 PEM 签名密钥，依次点击“签名”和“刷写”
 3. 指示灯闪烁时，按下并松开设备按键（BOOTSEL）
 
-空白设备需要按住 BOOTSEL 再连接电脑；对文件签名不会自动开启安全启动，也不会迁移其他固件中的凭据
+使用空白 RP2350-One 时，按住 BOOTSEL 接入电脑，然后松开。试用 Pico All 无需开启安全启动或安全锁定，给文件签名也不会写入这两项硬件设置。试用期间请跳过安全配置流程。已有凭据的设备请先在原固件中完成备份。
 
 命令行用户可从本仓库下载 `firmware.py` 和 `requirements.txt`：
 
 ```sh
 python -m pip install -r requirements.txt
-python firmware.py sign pico_all-8.3-unsigned.uf2 -k .private/my-key.pem --new-key
+python firmware.py sign pico_all-8.4-unsigned.uf2 -k .private/my-key.pem --new-key
 python firmware.py --help
 ```
 
 仅首次创建密钥时使用 `--new-key`，后续更新沿用原密钥；普通固件更新会保留已有凭据，重置和擦除操作则会删除相应数据
+
+### 设备反复进入 BOOTSEL 时
+
+保持设备处于 BOOTSEL，使用 8.4 或更新版本的管理脚本读取固件信息、启动状态和应用页锁标记。第二条命令可选，用于比较 Flash 与**实际刷入的那个文件**。
+
+```sh
+python firmware.py diagnose
+python firmware.py diagnose pico_all-8.4-unsigned.signed.uf2
+```
+
+诊断不会重启设备，也不会写入 Flash 或 OTP。反馈时请附上诊断输出、实际板型、此前使用的固件和 picotool 版本。不要提供私钥、完整 OTP 转储或 Flash 备份。文件签名有效并不能证明设备信任该签名密钥。
+
+这里的 OTP 指 RP2350 的一次性可编程存储。自 8.4 起，未开启安全启动的旧板在同时满足以下条件时可进入 NO-OTP 模式。
+
+- 第 58 页符合可识别的旧版 Pico Keys 完整格式。仅凭锁标记无法判断。
+- 第 56、57 页空白且未锁定。
+- 应用存储区为空或已有 Pico All 文件系统。
+
+固件不会导入旧密钥或迁移旧凭据。其他 OTP 格式、无法识别的存储或受保护设备缺少根密钥，仍可能导致启动失败。情况不明时请先保留原始数据，擦除 Flash 无法重置 OTP。
 
 ## 使用
 
@@ -67,4 +86,4 @@ cmake --build build
 
 ## 许可与致谢
 
-采用 [AGPL-3.0](LICENSE)，基于 Pol Henarejos 及贡献者维护的 [Pico FIDO](https://github.com/polhenarejos/pico-fido)、[Pico OpenPGP](https://github.com/polhenarejos/pico-openpgp)、[Pico HSM](https://github.com/polhenarejos/pico-hsm) 和 [Pico Keys SDK](https://github.com/polhenarejos/pico-keys-sdk)；上游版本见 [upstream.json](upstream.json)
+采用 [AGPL-3.0](LICENSE)，基于 Pol Henarejos 及贡献者维护的 [Pico FIDO](https://github.com/polhenarejos/pico-fido)、[Pico OpenPGP](https://github.com/polhenarejos/pico-openpgp)、[Pico HSM](https://github.com/polhenarejos/pico-hsm) 和 [Pico Keys SDK](https://github.com/polhenarejos/pico-keys-sdk)；参见[上游核对版本](upstream.json)。

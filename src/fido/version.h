@@ -15,10 +15,15 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-#ifndef __VERSION_H_
-#define __VERSION_H_
+#ifndef PICO_ALL_FIDO_VERSION_H
+#define PICO_ALL_FIDO_VERSION_H
 
-#define PICO_FIDO_VERSION 0x0803
+#if defined(PICO_ALL_VERSION_MAJOR) && defined(PICO_ALL_VERSION_MINOR)
+#define PICO_FIDO_VERSION ((PICO_ALL_VERSION_MAJOR << 8) | PICO_ALL_VERSION_MINOR)
+#else
+// Standalone host tests do not configure the firmware project.
+#define PICO_FIDO_VERSION 0x0804
+#endif
 
 #define PICO_FIDO_VERSION_MAJOR ((PICO_FIDO_VERSION >> 8) & 0xff)
 #define PICO_FIDO_VERSION_MINOR (PICO_FIDO_VERSION & 0xff)

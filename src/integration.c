@@ -7,8 +7,8 @@
 #include "fido/audit.h"
 
 uint8_t PICO_PRODUCT = 0; // Custom combined firmware; no claim to be an upstream product
-uint8_t PICO_VERSION_MAJOR = 8;
-uint8_t PICO_VERSION_MINOR = 3;
+uint8_t PICO_VERSION_MAJOR = PICO_ALL_VERSION_MAJOR;
+uint8_t PICO_VERSION_MINOR = PICO_ALL_VERSION_MINOR;
 
 static file_entry_t system_files[] = {
     {.fid = 0x3f00, .parent = 0xff, .type = FILE_TYPE_DF},

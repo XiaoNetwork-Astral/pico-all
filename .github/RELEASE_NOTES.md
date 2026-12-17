@@ -1,19 +1,23 @@
-> Unsigned firmware; sign it before installing with **[PicoForge All](https://github.com/XiaoNetwork-Astral/pico-forge-all) → Firmware**; devices with secure boot enabled require the original trusted key
+## Pico All 8.4
 
-Updates:
+This unsigned UF2 targets the **Waveshare RP2350-One**. Sign it locally with PicoForge All or `firmware.py`. Signing a file leaves Secure Boot and Secure Lock unchanged. Devices that enforce Secure Boot need a key they already trust.
 
-- Persist manufacturer names and apply UTF-8 USB identity strings; fix standalone LED colour order and reject malformed or unsupported PHY settings instead of silently accepting them
-- Report configuration storage failures instead of returning success
-- Keep the confirmation light active while waiting for a button press, even when background smart-card traffic updates USB state
-- Add HSM enable/disable control; disabled HSM rejects card operations while preserving keys and objects; older configurations keep HSM enabled
+- Added a startup compatibility check for boards with a recognized legacy Pico Keys page 58. This applies with Secure Boot off, unused pages 56–57 and blank or existing Pico All storage. No legacy keys or credentials are imported.
+- Added `python firmware.py diagnose` for boards already in BOOTSEL. An optional UF2 argument compares the installation with the file.
+- Updated FIDO PIN and token checks, backup authorization, OATH access control, credential confirmation and Brainpool support. Credentials without an explicit touch policy now follow the device default.
+- Updated smart-card command handling, USB initialization, BOOTSEL polling and HSM file protections. PIV now supplies default card capabilities when no custom object exists.
+
+If startup fails, preserve the original data and follow the [BOOTSEL troubleshooting steps](https://github.com/XiaoNetwork-Astral/pico-all/blob/v8.4/README.md#if-the-board-returns-to-bootsel). Do not provision security settings as a troubleshooting step.
 
 ---
 
-> 此固件未签名；请使用 **[PicoForge All](https://github.com/XiaoNetwork-Astral/pico-forge-all) → 固件** 签名后安装；已开启安全启动的设备必须使用原来的受信任密钥
+## Pico All 8.4 中文说明
 
-更新内容：
+此未签名固件适用于 **Waveshare RP2350-One**。请用 PicoForge All 或 `firmware.py` 在本地签名。签名不会改变安全启动或安全锁定设置。已开启安全启动的设备仍需使用已有的受信任密钥。
 
-- 修复制造商名称无法保存；USB 名称支持中文等 UTF-8 字符；修复默认驱动下的独立 LED 色序，明确拒绝格式错误或不支持的硬件配置
-- 配置存储失败时返回错误，不再提示成功
-- 修复等待按键确认时黄灯被后台智能卡通信切回待机色的问题
-- 新增 HSM 启停控制；停用后拒绝 HSM 操作并保留密钥和对象；旧配置升级后保持 HSM 可用
+- 增加旧版 Pico Keys 第 58 页的格式识别。适用条件为安全启动关闭、第 56 至 57 页未使用且未锁定、应用存储区为空或已有 Pico All 文件系统。不会导入旧密钥或旧凭据。
+- 新增 `python firmware.py diagnose`。设备已在 BOOTSEL 时可读取公开状态，也可提供 UF2 文件比对写入内容。
+- 更新 FIDO PIN、令牌权限、备份恢复授权、OATH 访问控制、凭据按键确认和 Brainpool 支持。未明确指定按键策略的凭据现在遵循设备默认值。
+- 更新智能卡命令处理、USB 初始化、BOOTSEL 按键读取和 HSM 文件保护。PIV 缺少自定义卡能力对象时会提供默认值。
+
+遇到启动问题时，请保留原始数据并参阅[排查步骤](https://github.com/XiaoNetwork-Astral/pico-all/blob/v8.4/README.zh.md#设备反复进入-bootsel-时)。请勿为了排查问题而写入永久安全设置。

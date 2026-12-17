@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 set(PICO_BOARD waveshare_rp2350_one CACHE STRING "Target board")
 set(PICO_PLATFORM rp2350-arm-s CACHE STRING "Target architecture")
 include(pico_sdk_import.cmake)
-project(pico_all VERSION 8.3 LANGUAGES C CXX ASM)
+project(pico_all VERSION 8.4 LANGUAGES C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -18,6 +18,8 @@ foreach(identity IN ITEMS PICO_ALL_MANUFACTURER PICO_ALL_PRODUCT)
     endif()
 endforeach()
 target_compile_definitions(pico_all PRIVATE
+    PICO_ALL_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+    PICO_ALL_VERSION_MINOR=${PROJECT_VERSION_MINOR}
     PICO_ALL_MANUFACTURER="${PICO_ALL_MANUFACTURER}"
     PICO_ALL_PRODUCT="${PICO_ALL_PRODUCT}"
 )
@@ -54,8 +56,8 @@ set_source_files_properties(src/integration.c src/app_registry.c pico-keys-sdk/s
 )
 # Use OpenPGP's standard PIN semantics by default; optional upstream admin-less mode is disabled.
 pico_set_program_name(pico_all "Pico All")
-pico_set_program_version(pico_all "8.3")
-pico_set_binary_version(pico_all MAJOR 8 MINOR 3)
+pico_set_program_version(pico_all "${PROJECT_VERSION}")
+pico_set_binary_version(pico_all MAJOR ${PROJECT_VERSION_MAJOR} MINOR ${PROJECT_VERSION_MINOR})
 pico_enable_stdio_usb(pico_all 0)
 pico_enable_stdio_uart(pico_all 0)
 pico_add_extra_outputs(pico_all)
