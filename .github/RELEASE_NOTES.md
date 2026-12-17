@@ -7,7 +7,7 @@ This unsigned UF2 targets the **Waveshare RP2350-One**. Sign it locally with Pic
 - Updated FIDO PIN and token checks, backup authorization, OATH access control, credential confirmation and Brainpool support. Credentials without an explicit touch policy now follow the device default.
 - Updated smart-card command handling, USB initialization, BOOTSEL polling and HSM file protections. PIV now supplies default card capabilities when no custom object exists.
 
-If startup fails, preserve the original data and follow the [BOOTSEL troubleshooting steps](https://github.com/XiaoNetwork-Astral/pico-all/blob/v8.4/README.md#if-the-board-returns-to-bootsel). Do not provision security settings as a troubleshooting step.
+If the board returns to BOOTSEL, run `python firmware.py diagnose` before changing any settings. Preserve the original data and keep private keys and backups out of issue reports.
 
 ---
 
@@ -20,4 +20,4 @@ If startup fails, preserve the original data and follow the [BOOTSEL troubleshoo
 - 更新 FIDO PIN、令牌权限、备份恢复授权、OATH 访问控制、凭据按键确认和 Brainpool 支持。未明确指定按键策略的凭据现在遵循设备默认值。
 - 更新智能卡命令处理、USB 初始化、BOOTSEL 按键读取和 HSM 文件保护。PIV 缺少自定义卡能力对象时会提供默认值。
 
-遇到启动问题时，请保留原始数据并参阅[排查步骤](https://github.com/XiaoNetwork-Astral/pico-all/blob/v8.4/README.zh.md#设备反复进入-bootsel-时)。请勿为了排查问题而写入永久安全设置。
+如果设备返回 BOOTSEL，请先运行 `python firmware.py diagnose`，保留原始数据和安全设置。反馈问题时请勿上传私钥或设备备份。
