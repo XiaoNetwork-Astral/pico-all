@@ -61,9 +61,9 @@ bool isUserAuthenticated, has_pwpiv, is_gpg;
 uint8_t session_pwpiv[32];
 picokey_serial_t pico_serial;
 const uint8_t *ccid_atr;
-const uint8_t algorithm_attr_ed448[1], algorithm_attr_ed25519[1], algorithm_attr_x448[1], algorithm_attr_cv25519[1];
-const uint8_t algorithm_attr_bp512r1[1], algorithm_attr_bp384r1[1], algorithm_attr_bp256r1[1], algorithm_attr_p521r1[1];
-const uint8_t algorithm_attr_p384r1[1], algorithm_attr_p256r1[1], algorithm_attr_p256k1[1];
+const uint8_t algorithm_attr_ed448[3] = {2, 0, 0}, algorithm_attr_ed25519[3] = {2, 0, 0}, algorithm_attr_x448[3] = {2, 0, 0}, algorithm_attr_cv25519[3] = {2, 0, 0};
+const uint8_t algorithm_attr_bp512r1[3] = {2, 0, 0}, algorithm_attr_bp384r1[3] = {2, 0, 0}, algorithm_attr_bp256r1[3] = {2, 0, 0}, algorithm_attr_p521r1[3] = {2, 0, 0};
+const uint8_t algorithm_attr_p384r1[3] = {2, 0, 0}, algorithm_attr_p256r1[3] = {2, 0, 0}, algorithm_attr_p256k1[3] = {2, 0, 0};
 
 int main(void) {
     uint8_t command[5] = {0x80, 0xF7, 0, 0, 0}, response[8];

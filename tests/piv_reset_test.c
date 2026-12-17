@@ -123,7 +123,21 @@ static void setup(void) {
 static void expect_records(const uint16_t *ids, size_t n, bool present) {
     for (size_t i = 0; i < n; i++) assert(file_has_data(file_search(ids[i])) == present);
 }
+static void check_capability(void) {
+    uint8_t header[] = {0, 0xcb, 0x3f, 0xff}, request[] = {0x5c, 3, 0x5f, 0xc1, 7}, reply[32];
+    const uint8_t fallback[] = {0x53, 9, 0xf0, 0, 0xf1, 0, 0xf2, 0, 0xf5, 1, 0x10};
+    const uint8_t stored[] = {0xf5, 1, 0x12};
+    setup();
+    apdu.header = header; apdu.data = request; apdu.nc = sizeof(request); apdu.rdata = reply;
+    assert(cmd_piv_get_data() == 0x9000 && apdu.rlen == sizeof(fallback));
+    assert(memcmp(reply, fallback, sizeof(fallback)) == 0);
+    add(EF_PIV_CAPABILITY, stored, sizeof(stored), false);
+    assert(cmd_piv_get_data() == 0x9000 && apdu.rlen == sizeof(stored) + 2);
+    assert(memcmp(reply + 2, stored, sizeof(stored)) == 0);
+}
+
 int main(void) {
+    check_capability();
     setup();
     assert(cmd_reset() == 0x9000);
     expect_records(piv_ids, sizeof(piv_ids)/sizeof(*piv_ids), false);
