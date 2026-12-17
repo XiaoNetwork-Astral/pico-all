@@ -401,7 +401,11 @@ static void scan_region_internal(bool persistent, bool allow_force_restore) {
         if (!file) {
             file = file_new(fid);
         }
-        if (file) {
+        if (file && (file_get_type(file) & FILE_DATA_FUNC) != 0) {
+            /* Generated files keep their handler in data; never replace it with flash bytes. */
+            printf("WARNING: ignoring stored record for generated file %x\n", fid);
+        }
+        else if (file) {
             file->data = (uint8_t *) (base + 2 * sizeof(uintptr_t) + FILE_RECORD_ID_SIZE);
         }
         file_namespace_select(previous_namespace);
@@ -436,13 +440,12 @@ void file_scan_flash(void) {
         low_flash_first_init();
         //flash_commit();
     }
-    uint32_t format = flash_read_uint32(end_rom_pool + sizeof(uintptr_t));
-    if (format != 0x50414c31u) {
+    if (!flash_storage_is_pico_all()) {
         if (flash_read_uintptr(end_rom_pool) != 0 || flash_read_uintptr(end_data_pool) != 0) {
             printf("Pico All requires fresh storage; existing data was not modified\n");
             while (1) { /* Stop before touching an incompatible filesystem. */ }
         }
-        flash_program_word(end_rom_pool + sizeof(uintptr_t), 0x50414c31u);
+        flash_program_word(end_rom_pool + sizeof(uintptr_t), FLASH_STORAGE_FORMAT);
         flash_commit();
     }
     printf("SCAN\n");

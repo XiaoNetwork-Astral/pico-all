@@ -47,7 +47,7 @@ jobs:
             git -C "$dest" checkout "$ref"
             printf 'REPO=%s\nREF=%s\n' "$repo" "$ref" > "$dest/.picokeys_dep_source"
           }
-          fetch https://github.com/polhenarejos/mbedtls.git v3.6.7-eddsa pico-keys-sdk/third-party/mbedtls
+          fetch https://github.com/polhenarejos/mbedtls.git v3.6.8-eddsa pico-keys-sdk/third-party/mbedtls
           fetch https://github.com/intel/tinycbor.git v0.6.1 pico-keys-sdk/third-party/tinycbor
           fetch https://github.com/polhenarejos/libcvc.git 54562afc4d620c8bdb118183c0db49048baa0b2c pico-keys-sdk/third-party/libcvc
 
@@ -59,8 +59,10 @@ jobs:
       - name: Run CTest
         run: ctest --test-dir build-tests --output-on-failure
 
-      - name: Set OTP simulator command
-        run: echo "OTP_SIM_COMMAND=[\"$GITHUB_WORKSPACE/build-tests/otp_root_test\"]" >> "$GITHUB_ENV"
+      - name: Set test simulator commands
+        run: |
+          echo "OTP_SIM_COMMAND=[\"$GITHUB_WORKSPACE/build-tests/otp_root_test\"]" >> "$GITHUB_ENV"
+          echo "ATTESTATION_TEST_COMMAND=[\"$GITHUB_WORKSPACE/build-tests/org_attestation_test\"]" >> "$GITHUB_ENV"
 
       - name: Run Python unit tests
         run: python -m unittest discover -s tests -p '*_test.py' -t tests

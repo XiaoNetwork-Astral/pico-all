@@ -103,10 +103,12 @@ int main(void) {
     file_namespace_select(0);
     flash_set_bounds((uintptr_t)memory, (uintptr_t)memory + sizeof(memory));
     assert(flash_storage_blank());
+    assert(!flash_storage_is_pico_all());
     memory[sizeof(memory)-1] = 0;
     assert(!flash_storage_blank()); // Even an unreachable old record prevents root replacement.
     memory[sizeof(memory)-1] = 0xff;
     file_scan_flash();
+    assert(flash_storage_is_pico_all());
     assert(!flash_storage_blank()); // File scan writes defaults: check must precede it.
     for (unsigned ns = 1; ns < FILE_NAMESPACE_COUNT; ++ns) {
         file_namespace_select(ns);
@@ -122,6 +124,15 @@ int main(void) {
         }
         file_scan_flash(); // Rebuild the index from the on-flash identity, as after reboot.
     }
+    // A generated file must keep its handler even if an older firmware stored data at that ID.
+    uint8_t placeholder = 0;
+    tables[1][1].type = FILE_TYPE_INTERNAL_EF | FILE_DATA_FUNC;
+    tables[1][1].data = &placeholder;
+    file_scan_flash();
+    assert(tables[1][1].data == &placeholder);
+    tables[1][1].type = FILE_TYPE_INTERNAL_EF | FILE_DATA_FLASH;
+    file_scan_flash();
+    check_value(1,0x1081,1);
     file_namespace_select(2);
     file_initialize_flash(true);
     assert(!file_has_data(file_search(0x1081)));

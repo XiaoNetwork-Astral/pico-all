@@ -67,6 +67,10 @@ void flash_set_bounds(uintptr_t start, uintptr_t end) {
     last_base = end_data_pool;
 }
 
+bool flash_storage_is_pico_all(void) {
+    return start_data_pool < end_rom_pool && flash_read_uint32(end_rom_pool + sizeof(uintptr_t)) == FLASH_STORAGE_FORMAT;
+}
+
 bool flash_storage_blank(void) {
     if (start_data_pool >= end_flash) return false;
     for (uintptr_t p = start_data_pool; p < end_flash; ++p)

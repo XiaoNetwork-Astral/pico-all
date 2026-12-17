@@ -23,6 +23,7 @@
 
 #include "byte_array.h"
 
+#define FLASH_STORAGE_FORMAT 0x50414c31u // PAL1
 #define FLASH_FILE_EXTENDED_LENGTH 0xffffu
 #define FLASH_FILE_LEGACY_LENGTH_SIZE sizeof(uint16_t)
 #define FLASH_FILE_EXTENDED_LENGTH_SIZE (sizeof(uint16_t) + sizeof(uint32_t))
@@ -51,6 +52,7 @@ extern bool flash_check_blank(const_byte_array_t data);
 extern void flash_task(void);
 extern void low_flash_init(void);
 extern bool flash_storage_blank(void);
+extern bool flash_storage_is_pico_all(void);
 extern int low_flash_first_init(void);
 extern int low_flash_recover_journal(bool force);
 extern void flash_commit(void);

@@ -55,7 +55,34 @@ static void check_response(uint8_t itf, uint8_t local, bool hid) {
     }
     assert(apdu.rlen == 0);
 }
+static int accept_test_data(void) {
+    static const uint8_t expected[] = {1, 2, 3, 4};
+    assert(apdu.nc == sizeof(expected));
+    assert(memcmp(apdu.data, expected, sizeof(expected)) == 0);
+    apdu.data[0] = 0; // An applet may modify its staging area.
+    return 0x9000;
+}
+
+static void check_staging(void) {
+    app_t test_app = {.process_apdu = accept_test_data};
+    uint8_t first[] = {0x10, 0xda, 0, 0, 2, 1, 2};
+    uint8_t last[] = {0, 0xda, 0, 0, 2, 3, 4};
+    uint8_t whole[] = {0, 0xda, 0, 0, 4, 1, 2, 3, 4};
+    uint8_t response[16] = {0};
+    current_app = &test_app;
+    apdu.rdata = response;
+    assert(apdu_process_ccid(ITF_CCID, CONST_BYTE_ARRAY(first, sizeof(first))) == 1);
+    assert(process_apdu() == 0x9000);
+    assert(apdu_process_ccid(ITF_CCID, CONST_BYTE_ARRAY(last, sizeof(last))) == 1);
+    assert(process_apdu() == 0x9000);
+    assert(first[5] == 1 && last[5] == 3 && last[6] == 4);
+    assert(apdu_process_ccid(ITF_WCID, CONST_BYTE_ARRAY(whole, sizeof(whole))) == 1);
+    assert(process_apdu() == 0x9000 && whole[5] == 1);
+    current_app = NULL;
+}
+
 int main(void) {
+    check_staging();
     check_response(ITF_CCID, ITF_SC_CCID, false);
     check_response(ITF_WCID, ITF_SC_WCID, false);
     check_response(ITF_HID, ITF_HID_CTAP, true);

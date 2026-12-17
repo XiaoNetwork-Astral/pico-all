@@ -16,9 +16,9 @@ set(MLDSA_PATH "${CMAKE_CURRENT_LIST_DIR}/../third-party/mldsa")
 set(LIBCVC_PATH "${CMAKE_CURRENT_LIST_DIR}/../third-party/libcvc")
 
 set(PICOKEYS_MBEDTLS_STD_REPO "https://github.com/Mbed-TLS/mbedtls.git")
-set(PICOKEYS_MBEDTLS_STD_REF "v3.6.7")
+set(PICOKEYS_MBEDTLS_STD_REF "v3.6.8")
 set(PICOKEYS_MBEDTLS_EDDSA_REPO "https://github.com/polhenarejos/mbedtls.git")
-set(PICOKEYS_MBEDTLS_EDDSA_REF "v3.6.7-eddsa")
+set(PICOKEYS_MBEDTLS_EDDSA_REF "v3.6.8-eddsa")
 
 set(PICOKEYS_TINYCBOR_REPO "https://github.com/intel/tinycbor.git")
 set(PICOKEYS_TINYCBOR_REF "v0.6.1")
