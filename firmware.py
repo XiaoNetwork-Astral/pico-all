@@ -273,6 +273,70 @@ def device_mode(tool: str, action: str, serial: str | None) -> None:
     console.print(f"Board {serial} is running Pico All.", style="green")
 
 
+def diagnose(tool: str, serial: str | None, firmware: str | None) -> None:
+    """Read public BOOTSEL status only. Never switch modes, provision or reboot."""
+    source = uf2_file(firmware) if firmware else None
+    if serial:
+        serial = BootOtp(tool, serial).serial
+    try:
+        boards = bootsel_boards(tool, serial)
+        if len(boards) != 1:
+            raise FirmwareError("Connect one RP2350 already in BOOTSEL or select it with --serial.")
+        target = BootOtp(tool, boards[0])
+        args = selection(target.serial)
+        info = run(tool, ["info", "-b", "-l", "-d", "--debug", *args], "Reading boot diagnostics...", 30)
+    except PicotoolError:
+        raise FirmwareError("Cannot read BOOTSEL status. Check the USB connection and picotool version.") from None
+
+    # Exclude identifiers, boot randomness and key material from support reports.
+    fields = {}
+    for line in info.splitlines():
+        key, _, value = line.partition(":")
+        fields.setdefault(key.strip().lower(), value.strip())
+    for key in (
+        "type",
+        "revision",
+        "flash size",
+        "pico_board",
+        "version",
+        "signature",
+        "secure boot",
+        "debug enable",
+        "boot type",
+        "last booted partition",
+        "last boot diagnostics",
+    ):
+        if fields.get(key):
+            console.print(f"{key}: {fields[key]}", markup=False)
+    if fields.get("pico_board") not in (None, "waveshare_rp2350_one"):
+        console.print("Check the board target. The published image is built for Waveshare RP2350-One.")
+    if fields.get("secure boot") == "1":
+        console.print("Secure Boot requires a signature from a trusted, non-revoked key.")
+        if fields.get("debug enable") == "1":
+            console.print("Debug is enabled. Pico All cannot open a protected root in this state.")
+    elif fields.get("secure boot") == "0":
+        console.print("Secure Boot is off. Signing a file does not change this setting.")
+
+    try:
+        locks = [target.read(row) for row in range(0xFF0, 0xFF6)]
+    except FirmwareError:
+        console.print("Application page locks unavailable. OTP compatibility is unknown.")
+    else:
+        for i in range(3):
+            console.print(f"OTP page {56 + i} locks: {locks[2 * i]:06x} {locks[2 * i + 1]:06x}")
+        if locks == [0, 0, 0, 0, 0, 0x3C3C3C]:
+            console.print("Possible legacy Pico Keys layout. The lock alone cannot identify the stored format.")
+        elif any(locks):
+            console.print("Application page locks are present. A lock alone does not prove a root error.")
+    if source:
+        try:
+            run(tool, ["verify", str(source), *args], "Comparing the UF2 with flash...", 60)
+        except PicotoolError:
+            raise FirmwareError("UF2 comparison failed. Check the selected file and flash read permissions.") from None
+        console.print("UF2 matches flash. This does not establish boot key trust.")
+    console.print("No changes made. Include the actual board model and previous firmware in your report.")
+
+
 def board_info(tool: str, serial: str | None) -> None:
     serial = ensure_bootsel(tool, serial)
     text = run(tool, ["info", "-b", "-l", "-d", *selection(serial)], "Reading board firmware...", 30)
@@ -804,7 +868,7 @@ def parser() -> argparse.ArgumentParser:
     top = CliParser(
         prog="firmware.py",
         description="Manage Pico All firmware and board security.",
-        details="Commands request BOOTSEL when needed: press and release the button "
+        details="Diagnose never changes modes. Other commands may request BOOTSEL: press and release the button "
         "when the LED flashes yellow.\n"
         "Security Prepare and Prove use normal mode; "
         "device reboot returns there without flashing.",
@@ -847,6 +911,16 @@ def parser() -> argparse.ArgumentParser:
         "  python firmware.py info -s 0011223344556677",
         device=True,
     )
+    diagnostic = child(
+        commands,
+        "diagnose",
+        "Read boot diagnostics without changing device mode",
+        "Requires a board already in BOOTSEL. Reads public status and page locks only.\n"
+        "Optionally compare the exact UF2 used for installation against flash.",
+        "  python firmware.py diagnose\n  python firmware.py diagnose firmware.signed.uf2 -s 0011223344556677",
+        device=True,
+    )
+    diagnostic.add_argument("firmware", nargs="?", metavar="UF2", help="Optional UF2 to compare with flash")
     signer = child(
         commands,
         "sign",
@@ -1010,6 +1084,8 @@ def main(argv: list[str] | None = None) -> int:
         tool = tool_path(arguments.picotool)
         if arguments.command == "info":
             board_info(tool, arguments.serial)
+        elif arguments.command == "diagnose":
+            diagnose(tool, arguments.serial, arguments.firmware)
         elif arguments.command == "sign":
             sign(tool, arguments.firmware, arguments.key, arguments.output, arguments.new_key, arguments.yes)
         elif arguments.command == "flash":

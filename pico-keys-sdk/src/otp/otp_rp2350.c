@@ -121,7 +121,9 @@ void otp_platform_init(const uint8_t **key1, const uint8_t **key2) {
     bool normal = rom_get_boot_info(&boot) &&
                   (boot.boot_type == BOOT_TYPE_NORMAL || boot.boot_type == BOOT_TYPE_FLASH_UPDATE);
     bool protected_boot = normal && (otp_hw->critical & 5u) == 5u;
-    root_state = otp_root_open(&root_hal, protected_boot, flash_storage_blank(), root_keys, &root_page);
+    bool blank = flash_storage_blank();
+    bool allow_legacy = normal && !(otp_hw->critical & 1u) && (blank || flash_storage_is_pico_all());
+    root_state = otp_root_open(&root_hal, protected_boot, blank, allow_legacy, root_keys, &root_page);
     bool prepare = watchdog_caused_reboot() && watchdog_hw->scratch[0] == PREPARE_MAGIC &&
                    watchdog_hw->scratch[1] == ~PREPARE_MAGIC;
     watchdog_hw->scratch[0] = 0; watchdog_hw->scratch[1] = 0;

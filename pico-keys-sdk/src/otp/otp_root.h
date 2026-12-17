@@ -34,7 +34,9 @@ enum {
  * A successful initialization closes BL/NS access BEFORE writing any secret.
  * Interrupted, uncommitted pages may be abandoned only while storage is blank.
  */
-int otp_root_open(const otp_root_hal_t *, bool protected_boot, bool storage_blank, uint8_t keys[64], uint8_t *page);
+/* allow_legacy is restricted to normal, non-secure boots on blank or Pico All storage. */
+int otp_root_open(const otp_root_hal_t *, bool protected_boot, bool storage_blank, bool allow_legacy,
+                  uint8_t keys[64], uint8_t *page);
 void otp_root_status_encode(int state, uint8_t page, uint32_t critical, uint8_t out[7]);
 bool otp_root_may_prepare(int state, uint32_t critical);
 #endif

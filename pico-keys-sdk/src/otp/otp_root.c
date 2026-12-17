@@ -28,7 +28,34 @@ static int lock_to(const otp_root_hal_t *h, unsigned page, uint32_t target) {
         return OTP_ROOT_IO;
     return 0;
 }
-int otp_root_open(const otp_root_hal_t *h, bool protected_boot, bool blank, uint8_t keys[64], uint8_t *page_out) {
+/* Legacy Pico Keys SDK stored two ECC keys on page 58 and the bitwise
+ * complement of each 24-bit raw row 32 rows later. Never import those keys.
+ * The lock alone is also used by an unfinished Pico All root. */
+static bool legacy_page_matches(const otp_root_hal_t *h) {
+    const uint16_t start = 58u * 64u;
+    alignas(4) uint8_t data[64] = { 0 };
+    uint32_t raw = 0, inverse = 0, mismatch = 0;
+    uint8_t first = 0, second = 0;
+    bool match = false;
+    if (h->read_ecc(start, data, sizeof(data)) || !memcmp(data, magic, sizeof(magic)))
+        goto done;
+    for (unsigned i = 0; i < 32; ++i) {
+        if (h->read_raw(start + i, &raw) || h->read_raw(start + i + 32, &inverse))
+            goto done;
+        mismatch |= (raw ^ inverse) ^ 0xffffffu;
+        first |= data[i];
+        second |= data[i + 32];
+    }
+    match = !mismatch && first && second;
+done:
+    wipe(data, sizeof(data));
+    wipe(&raw, sizeof(raw));
+    wipe(&inverse, sizeof(inverse));
+    return match;
+}
+
+int otp_root_open(const otp_root_hal_t *h, bool protected_boot, bool blank, bool allow_legacy,
+                  uint8_t keys[64], uint8_t *page_out) {
     alignas(4) uint8_t record[OTP_ROOT_BYTES] = { 0 }, digest[32] = { 0 };
     alignas(4) uint8_t selected[OTP_ROOT_BYTES] = { 0 };
     unsigned active = 0, available = 0;
@@ -56,6 +83,13 @@ int otp_root_open(const otp_root_hal_t *h, bool protected_boot, bool blank, uint
                 available = page;
             occupied |= lock != 0;
             continue;
+        }
+        /* All earlier candidate pages must be empty and completely unlocked.
+         * A protected boot still follows the original provisioning policy. */
+        if (page == 58u && !occupied && !protected_boot && allow_legacy && lock == OTP_ROOT_PRIVATE &&
+            legacy_page_matches(h)) {
+            result = OTP_ROOT_OFF;
+            goto done;
         }
         occupied = true;
         /* Only a page already closed to BL/NS may contain one of our roots. */

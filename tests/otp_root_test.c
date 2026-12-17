@@ -59,9 +59,56 @@ static void reset(void) {
 }
 static int boot(bool secure,bool blank) {
     for(unsigned i=0;i<64;++i) soft[i]=majority(rows[0xf81+2*i])&15;
-    root_state=otp_root_open(&hal,secure,blank,keys,&selected); return root_state;
+    root_state=otp_root_open(&hal,secure,blank,!secure && blank,keys,&selected); return root_state;
+}
+static void legacy_page_tests(void) {
+    uint8_t zero[64] = {0};
+    uint32_t original[64];
+    const unsigned start = 58 * 64;
+    reset();
+    rows[0xff5] = OTP_ROOT_PRIVATE;
+    assert(boot(false, true) == OTP_ROOT_UNPROTECTED); // Lock alone is ambiguous.
+    for (unsigned i = 0; i < 32; ++i) {
+        decoded[start + i] = (uint16_t)(i + 1);
+        ecc_valid[start + i] = true;
+        rows[start + i] = 0x10000 | decoded[start + i];
+        rows[start + i + 32] = rows[start + i] ^ 0xffffffu;
+    }
+    memcpy(original, rows + start, sizeof(original));
+    fail_after = 0; // Count and reject any attempt to program OTP.
+    assert(boot(false, true) == OTP_ROOT_OFF);
+    assert(!memcmp(keys, zero, sizeof(keys)) && selected == 0xff);
+    assert(boot(false, false) == OTP_ROOT_UNPROTECTED); // Unknown storage.
+    assert(otp_root_open(&hal, false, false, true, keys, &selected) == OTP_ROOT_OFF); // PAL1 reboot.
+    assert(otp_root_open(&hal, false, true, false, keys, &selected) == OTP_ROOT_UNPROTECTED);
+    for (unsigned i = 32; i < 64; ++i) {
+        rows[start + i] ^= 1u;
+        assert(boot(false, true) == OTP_ROOT_UNPROTECTED);
+        rows[start + i] ^= 1u;
+    }
+    rows[0xff1] = OTP_ROOT_PRIVATE;
+    assert(boot(false, true) == OTP_ROOT_UNPROTECTED);
+    rows[0xff1] = 0;
+    rows[0xff4] = 1;
+    assert(boot(false, true) == OTP_ROOT_FOREIGN);
+    rows[0xff4] = 0;
+    read_error = start + 2;
+    assert(boot(false, true) == OTP_ROOT_IO);
+    read_error = -1;
+    ecc_valid[start] = false;
+    assert(boot(false, true) == OTP_ROOT_UNPROTECTED);
+    ecc_valid[start] = true;
+    assert(boot(true, false) == OTP_ROOT_CORRUPT);
+    assert(writes == 0 && memcmp(original, rows + start, sizeof(original)) == 0);
+    assert(!memcmp(keys, zero, sizeof(keys)));
+    fail_after = -1;
+    assert(boot(true, true) == OTP_ROOT_READY && selected == 56);
+    assert(!memcmp(original, rows + start, sizeof(original)));
+    assert(boot(false, true) == OTP_ROOT_UNPROTECTED); // Never downgrade an existing root.
+    assert(boot(true, false) == OTP_ROOT_READY);
 }
 static void tests(void) {
+    legacy_page_tests();
     uint8_t original[64],zero[64]={0};
     assert(otp_root_may_prepare(OTP_ROOT_OFF, 0));
     assert(!otp_root_may_prepare(OTP_ROOT_READY, 0));
