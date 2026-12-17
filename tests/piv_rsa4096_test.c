@@ -15,11 +15,9 @@ static size_t generated_bits;
 static unsigned writes;
 
 uint16_t set_res_sw(uint8_t a, uint8_t b) { return apdu.sw = (a << 8) | b; }
-int random_fill_iterator(void *ctx, unsigned char *out, size_t n) {
-    (void)ctx; FILE *f=fopen("/dev/urandom","rb"); assert(f);
-    assert(fread(out,1,n,f)==n); fclose(f); return 0;
-}
-int random_fill_buffer(byte_array_t b) { return random_fill_iterator(NULL,b.data,b.len); }
+// Keys come from the real random.c over the host hwrng stub (no /dev/urandom dependency).
+uint8_t pico_serial_hash[32] = {7, 8, 9};
+const uint8_t *otp_key_1 = NULL;
 file_t *file_search_by_fid(uint16_t fid, const file_t *parent, uint8_t type) {
     (void)parent; (void)type;
     if (fid==EF_PIV_KEY_ATTESTATION || fid==EF_PIV_KEY_AUTHENTICATION) return &key_file;
@@ -52,7 +50,28 @@ int meta_add(uint16_t fid, const_byte_array_t data) {
     assert(fid==EF_PIV_KEY_AUTHENTICATION && data.len==4); memcpy(meta_value,data.data,4); return 0;
 }
 bool flash_commit_sync(uint32_t timeout) { (void)timeout; return true; }
+void flash_commit(void) {}
 int register_app_for_openpgp(int (*select)(app_t *, uint8_t), const uint8_t *aid) { (void)select; (void)aid; return 0; }
+// Other PIV commands, key-container and smart-messaging paths are reached only through the
+// dispatch table in piv.c. This test drives key generation and attestation directly, so each
+// hook traps if it is ever called.
+#define TRAP_CMD(name) int name(void) { assert(false); return PICOKEYS_EXEC_ERROR; }
+TRAP_CMD(cmd_piv_select) TRAP_CMD(cmd_piv_verify) TRAP_CMD(cmd_piv_get_data)
+TRAP_CMD(cmd_piv_authenticate) TRAP_CMD(cmd_piv_change_pin) TRAP_CMD(cmd_piv_reset_retry)
+TRAP_CMD(piv_cmd_version) TRAP_CMD(cmd_get_serial) TRAP_CMD(cmd_get_metadata) TRAP_CMD(cmd_set_mgmkey)
+TRAP_CMD(cmd_move_key) TRAP_CMD(cmd_set_retries) TRAP_CMD(cmd_reset) TRAP_CMD(cmd_import_asym)
+TRAP_CMD(cmd_piv_vault) TRAP_CMD(sm_wrap) TRAP_CMD(sm_unwrap)
+void file_scan_flash(void) { assert(false); }
+uint32_t file_get_size(const file_t *f) { (void)f; assert(false); return 0; }
+uint8_t *file_get_data(const file_t *f) { (void)f; assert(false); return NULL; }
+int flash_clear_file(file_t *f) { (void)f; assert(false); return PICOKEYS_EXEC_ERROR; }
+int openpgp_key_container_store(uint16_t fid, const uint8_t *private_data, uint32_t private_size, const uint8_t *public_data, uint32_t public_size, bool internal_firmware) {
+    (void)fid; (void)private_data; (void)private_size; (void)public_data; (void)public_size; (void)internal_firmware; assert(false); return PICOKEYS_EXEC_ERROR;
+}
+bool openpgp_key_container_is_marker(const file_t *file) { (void)file; assert(false); return false; }
+int openpgp_key_container_read_private(uint16_t fid, uint16_t operation, bool internal_firmware, byte_buffer_t *data) {
+    (void)fid; (void)operation; (void)internal_firmware; (void)data; assert(false); return PICOKEYS_EXEC_ERROR;
+}
 int main(void) {
     mbedtls_rsa_init(&saved); mbedtls_ecdsa_init(&issuer);
     assert(!mbedtls_ecdsa_genkey(&issuer,MBEDTLS_ECP_DP_SECP384R1,random_fill_iterator,NULL));

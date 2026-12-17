@@ -18,6 +18,12 @@ static bool missing_limit;
 static uint32_t pin_size = 34, so_size = 34;
 const uint8_t *otp_key_1 = NULL;
 uint8_t pico_serial_hash[32] = {1, 2, 3};
+// Session and device-option state belongs to the HSM command handlers, which this test does not link.
+// Metadata reads never reach PIN verification, so that path is trapped rather than modelled.
+uint16_t get_device_options(void) { return 0; }
+bool has_session_pin = false, has_session_sopin = false;
+bool pka_enabled(void) { return false; }
+uint16_t hsm_check_pin(const file_t *pin, const_byte_array_t data) { (void)pin; (void)data; assert(!"PIN verification is not part of metadata reads"); return 0; }
 uint8_t *file_get_data(const file_t *f) { return (uint8_t *)f->data; }
 uint32_t file_get_size(const file_t *f) { return f && f->data ? (f == &pin ? pin_size : f == &so ? so_size : 1) : 0; }
 bool file_has_data(const file_t *f) { return file_get_size(f) != 0; }

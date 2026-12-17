@@ -11,6 +11,9 @@ bool has_set_rtc(void) { return test_clock_set; }
 time_t get_rtc_time(void) { return test_clock; }
 
 uint8_t pico_serial_hash[32] = {4, 5, 6};
+// audit_export() needs the OTP-derived key; the fixture supplies a fixed one.
+static const uint8_t test_otp_key_2[32] = {0x5c, 0x21, 0x9a};
+const uint8_t *otp_key_2 = test_otp_key_2;
 
 static size_t export_journal(uint8_t *out, size_t capacity) {
     CborEncoder encoder;

@@ -4,6 +4,8 @@
 #include <string.h>
 #include "apdu.h"
 #include "usb.h"
+#include "led/led.h"
+#include "file.h"
 
 // Driver-local indexes overlap; USB interface numbers are distinct.
 uint8_t ITF_HID = 0, ITF_HID_CTAP = 0;
@@ -12,6 +14,15 @@ uint8_t ITF_WCID = 3, ITF_SC_WCID = 1;
 static unsigned hid_calls, ccid_calls;
 static uint8_t output_itf;
 static uint16_t output_size, output_offset;
+// app_registry.c resets file-system selection state; the transport test never opens files,
+// so the file layer is reduced to these globals.
+bool card_terminated = false, isUserAuthenticated = false;
+file_t *currentEF = NULL, *currentDF = NULL;
+const file_t *selected_applet = NULL;
+void file_namespace_select(uint16_t id) { (void)id; }
+// LED feedback is outside the transport contract; the APDU path only reports it.
+void led_set_mode(uint32_t mode) { (void)mode; }
+void led_notify(led_notification_t n, uint8_t c, uint32_t on, uint32_t off) { (void)n; (void)c; (void)on; (void)off; }
 void timeout_stop(void) {}
 void driver_exec_finished_cont_hid(uint8_t itf, uint16_t size, uint16_t offset) {
     hid_calls++; output_itf = itf; output_size = size; output_offset = offset;

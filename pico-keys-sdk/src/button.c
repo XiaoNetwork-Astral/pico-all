@@ -195,11 +195,10 @@ void button_wait_poll(void) {
 #endif
 
 uint32_t button_timeout_seconds(void) {
-    /* Disabled by default. As LED may not be properly configured,
-       it will not be possible to indicate button press unless it
-       is commissioned. */
+    /* Without a PHY up_btn the default window applies, so a press is always required.
+       An explicit up_btn value is used unchanged; 0 means confirmation is not waited for. */
 #ifndef ENABLE_EMULATION
-    return phy_data.up_btn_present ? phy_data.up_btn : 0;
+    return button_timeout_from_config(phy_data.up_btn_present, phy_data.up_btn);
 #else
     return 0;
 #endif

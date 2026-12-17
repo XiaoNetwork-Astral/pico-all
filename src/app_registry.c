@@ -39,20 +39,24 @@ static void clear_selection(void) {
     card_terminated = false;
 }
 int select_app(const_byte_array_t aid) {
-    if (!aid.data || !aid.len) return PICOKEYS_ERR_FILE_NOT_FOUND;
+    if (!aid.data || !aid.len)
+        return PICOKEYS_ERR_FILE_NOT_FOUND;
     for (uint8_t a = 0; a < num_apps; ++a) {
         app_t *next = &apps[a];
-        if (aid.len < next->aid[0] || memcmp(next->aid + 1, aid.data, next->aid[0])) continue;
+        if (aid.len < next->aid[0] || memcmp(next->aid + 1, aid.data, next->aid[0]))
+            continue;
         if (current_app == next) {
             return next->select_aid(next, 0);
         }
-        if (current_app && current_app->unload) current_app->unload();
+        if (current_app && current_app->unload)
+            current_app->unload();
         current_app = NULL;
         clear_selection();
         file_namespace_select(next->file_namespace);
         int result = next->select_aid(next, 1);
         if (result != PICOKEYS_OK) {
-            if (next->unload) next->unload();
+            if (next->unload)
+                next->unload();
             clear_selection();
             file_namespace_select(0);
             return result;

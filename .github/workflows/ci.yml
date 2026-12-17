@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    name: Host tests and Python checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Python and system dependencies
+        run: |
+          sudo apt-get update
+          # pyscard builds against PC/SC when no wheel matches the runner.
+          sudo apt-get install -y swig libpcsclite-dev
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r tests/requirements.txt ruff==0.17.6
+
+      - name: Ruff lint and format check
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Fetch third-party sources
+        # Same sources and refs as pico-keys-sdk/cmake/deps.cmake (ENABLE_EDDSA on, USB HID on,
+        # libcvc on). The host tests compile against these trees without configuring the firmware.
+        run: |
+          set -euo pipefail
+          fetch() {
+            local repo="$1" ref="$2" dest="$3"
+            rm -rf "$dest"
+            git clone "$repo" "$dest"
+            git -C "$dest" checkout "$ref"
+            printf 'REPO=%s\nREF=%s\n' "$repo" "$ref" > "$dest/.picokeys_dep_source"
+          }
+          fetch https://github.com/polhenarejos/mbedtls.git v3.6.7-eddsa pico-keys-sdk/third-party/mbedtls
+          fetch https://github.com/intel/tinycbor.git v0.6.1 pico-keys-sdk/third-party/tinycbor
+          fetch https://github.com/polhenarejos/libcvc.git 54562afc4d620c8bdb118183c0db49048baa0b2c pico-keys-sdk/third-party/libcvc
+
+      - name: Build host tests
+        run: |
+          cmake -S tests -B build-tests
+          cmake --build build-tests --parallel
+
+      - name: Run CTest
+        run: ctest --test-dir build-tests --output-on-failure
+
+      - name: Set OTP simulator command
+        run: echo "OTP_SIM_COMMAND=[\"$GITHUB_WORKSPACE/build-tests/otp_root_test\"]" >> "$GITHUB_ENV"
+
+      - name: Run Python unit tests
+        run: python -m unittest discover -s tests -p '*_test.py' -t tests
+
+  firmware:
+    name: Firmware (waveshare_rp2350_one)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Check out Raspberry Pi Pico SDK 2.3.1
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          repository: raspberrypi/pico-sdk
+          ref: 079c6f39023649b154152db30f1d781e884879bc # 2.3.1
+          path: pico-sdk
+          submodules: true
+
+      - name: Install build tools
+        # picotool and pioasm are built from the SDK sources; picotool needs libusb.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config libusb-1.0-0-dev
+
+      - name: Install Arm GNU Toolchain 14.2.rel1
+        # Same release as the local toolchain; the checksum comes from ARM's published .sha256asc.
+        env:
+          ARM_TOOLCHAIN_URL: https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz
+          ARM_TOOLCHAIN_SHA256: 62a63b981fe391a9cbad7ef51b17e49aeaa3e7b0d029b36ca1e9c3b2a9b78823
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/arm-gnu-toolchain.tar.xz"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$archive" "$ARM_TOOLCHAIN_URL"
+          echo "$ARM_TOOLCHAIN_SHA256  $archive" | sha256sum --check --strict -
+          mkdir -p "$RUNNER_TEMP/arm-none-eabi"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/arm-none-eabi" --strip-components=1
+          echo "PICO_TOOLCHAIN_PATH=$RUNNER_TEMP/arm-none-eabi" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/arm-none-eabi/bin" >> "$GITHUB_PATH"
+
+      - name: Configure firmware
+        run: cmake -S . -B build -G Ninja -DPICO_SDK_PATH="$GITHUB_WORKSPACE/pico-sdk" -DPICO_BOARD=waveshare_rp2350_one
+
+      - name: Build firmware
+        run: cmake --build build
+
+      - name: Upload UF2
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: pico-all-waveshare_rp2350_one-uf2
+          path: build/pico_all.uf2
+          if-no-files-found: error

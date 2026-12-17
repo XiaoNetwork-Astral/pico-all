@@ -50,6 +50,8 @@ PicoForge All manages credentials, PINs, status lights, event logs and firmware.
 
 Secure Boot and Secure Lock are permanent hardware settings. Review the security setup in PicoForge All before applying them; erasing Flash cannot undo them. RP2350 A2 hardware limitations still apply.
 
+The OTP root protects stored keys. With Secure Boot enabled, debug disabled and empty storage, the device creates its OTP root automatically on boot. A Secure Boot device without this root does not run applications and reboots into BOOTSEL mode. Only devices without Secure Boot derive keys from the public serial number instead ("NO-OTP" mode), which is weaker.
+
 ## Build
 
 Requires an Arm toolchain, Pico SDK 2.3.1, CMake 3.31+ and Ninja.

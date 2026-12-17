@@ -14,11 +14,30 @@
 // The host supplies UTC via the existing Rescue SET TIME command. Unsynced
 // events retain the legacy representation; dates cannot be recovered from it.
 #define AUDIT_WALL_CLOCK 0x80u
-enum { AUDIT_BOOT=1, AUDIT_MAKE_CRED, AUDIT_GET_ASSERT, AUDIT_RESET,
- AUDIT_PIN_SET, AUDIT_PIN_CHANGE, AUDIT_PIN_LOCKOUT, AUDIT_MIN_PIN, AUDIT_EA,
- AUDIT_LOCK, AUDIT_UNLOCK, AUDIT_BACKUP_EXPORT, AUDIT_BACKUP_LOAD, AUDIT_BACKUP_FINALIZE,
- AUDIT_U2F_REGISTER, AUDIT_U2F_AUTH, AUDIT_CHECKPOINT, AUDIT_ATT_IMPORT, AUDIT_ATT_CLEAR,
- AUDIT_ALWAYS_UV, AUDIT_CONFIG_WRITE, AUDIT_CONFIG };
+enum {
+    AUDIT_BOOT = 1,
+    AUDIT_MAKE_CRED,
+    AUDIT_GET_ASSERT,
+    AUDIT_RESET,
+    AUDIT_PIN_SET,
+    AUDIT_PIN_CHANGE,
+    AUDIT_PIN_LOCKOUT,
+    AUDIT_MIN_PIN,
+    AUDIT_EA,
+    AUDIT_LOCK,
+    AUDIT_UNLOCK,
+    AUDIT_BACKUP_EXPORT,
+    AUDIT_BACKUP_LOAD,
+    AUDIT_BACKUP_FINALIZE,
+    AUDIT_U2F_REGISTER,
+    AUDIT_U2F_AUTH,
+    AUDIT_CHECKPOINT,
+    AUDIT_ATT_IMPORT,
+    AUDIT_ATT_CLEAR,
+    AUDIT_ALWAYS_UV,
+    AUDIT_CONFIG_WRITE,
+    AUDIT_CONFIG
+};
 bool audit_enabled(void);
 int audit_set_enabled(bool on);
 void audit_append(uint8_t event, uint8_t aux, const uint8_t *detail, size_t len);

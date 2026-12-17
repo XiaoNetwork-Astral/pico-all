@@ -34,6 +34,11 @@ typedef enum {
 
 #define BUTTON_DEFAULT_TIMEOUT_SECONDS 60u
 
+/* An unconfigured up_btn gets the default window; a configured value (even 0) is used as-is. */
+static inline uint32_t button_timeout_from_config(bool up_btn_present, uint32_t up_btn_seconds) {
+    return up_btn_present ? up_btn_seconds : BUTTON_DEFAULT_TIMEOUT_SECONDS;
+}
+
 extern void button_wait_start(void);
 extern void button_wait_poll(void);
 extern volatile uint32_t button_pressed_duration;

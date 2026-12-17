@@ -19,16 +19,22 @@ typedef struct {
     int (*random)(uint8_t *, size_t);
     int (*hash)(const uint8_t *, size_t, uint8_t[32]);
 } otp_root_hal_t;
-enum { OTP_ROOT_OFF = 0, OTP_ROOT_READY = 1, OTP_ROOT_NEEDS_EMPTY = -1,
-       OTP_ROOT_IO = -2, OTP_ROOT_FOREIGN = -3, OTP_ROOT_EXHAUSTED = -4,
-       OTP_ROOT_CORRUPT = -5, OTP_ROOT_UNPROTECTED = -6 };
+enum {
+    OTP_ROOT_OFF = 0,
+    OTP_ROOT_READY = 1,
+    OTP_ROOT_NEEDS_EMPTY = -1,
+    OTP_ROOT_IO = -2,
+    OTP_ROOT_FOREIGN = -3,
+    OTP_ROOT_EXHAUSTED = -4,
+    OTP_ROOT_CORRUPT = -5,
+    OTP_ROOT_UNPROTECTED = -6
+};
 /* Call before any application or flash writes. Output stays zero on failure.
  * 'protected_boot' means latched Secure Boot + debug disabled, normal ROM boot.
  * A successful initialization closes BL/NS access BEFORE writing any secret.
  * Interrupted, uncommitted pages may be abandoned only while storage is blank.
  */
-int otp_root_open(const otp_root_hal_t *, bool protected_boot, bool storage_blank,
-                  uint8_t keys[64], uint8_t *page);
+int otp_root_open(const otp_root_hal_t *, bool protected_boot, bool storage_blank, uint8_t keys[64], uint8_t *page);
 void otp_root_status_encode(int state, uint8_t page, uint32_t critical, uint8_t out[7]);
 bool otp_root_may_prepare(int state, uint32_t critical);
 #endif

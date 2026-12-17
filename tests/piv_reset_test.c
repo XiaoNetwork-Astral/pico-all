@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <assert.h>
 #include "piv.h"
+#include "object_container_store.h"
+#include "object_provider.h"
+#include "openpgp_vault.h"
 
 struct apdu apdu;
 static file_entry_t entries[64];
@@ -41,7 +44,39 @@ void file_for_each_dynamic(file_iter_cb cb, void *ctx) {
 void flash_commit(void) {}
 // These container write operations are outside the reset path under test.
 bool flash_commit_sync(uint32_t ms) { (void)ms; assert(false); return false; }
-int file_object_policy_hash(const_byte_array_t policy, uint8_t hash[32]) {
+// Object-container and policy hooks used by key_container.c. The reset path under test must not
+// reach them; each stub traps so that a regression which does reach one fails loudly.
+int file_object_container_load(const file_object_container_layout_t *layout, uint32_t container_id, const file_object_container_crypto_t *primary, const file_object_container_crypto_t *legacy, file_object_container_state_t *state) {
+    (void)layout; (void)container_id; (void)primary; (void)legacy; (void)state;
+    assert(false); return PICOKEYS_EXEC_ERROR;
+}
+int file_object_container_validate(const file_object_container_layout_t *layout, uint32_t container_id, const file_object_container_candidate_t *candidate, const file_object_record_protector_t *protector) {
+    (void)layout; (void)container_id; (void)candidate; (void)protector;
+    assert(false); return PICOKEYS_EXEC_ERROR;
+}
+int file_object_container_object_size(const file_object_container_layout_t *layout, uint32_t container_id, uint16_t object_type, uint16_t object_tag, const file_object_container_crypto_t *primary, const file_object_container_crypto_t *legacy, file_object_container_access_t access, void *access_ctx, uint32_t *object_size) {
+    (void)layout; (void)container_id; (void)object_type; (void)object_tag; (void)primary; (void)legacy; (void)access; (void)access_ctx; (void)object_size;
+    assert(false); return PICOKEYS_EXEC_ERROR;
+}
+int file_object_container_read(const file_object_container_layout_t *layout, uint32_t container_id, uint16_t object_type, uint16_t object_tag, const file_object_container_crypto_t *primary, const file_object_container_crypto_t *legacy, file_object_container_access_t access, void *access_ctx, byte_buffer_t *data) {
+    (void)layout; (void)container_id; (void)object_type; (void)object_tag; (void)primary; (void)legacy; (void)access; (void)access_ctx; (void)data;
+    assert(false); return PICOKEYS_EXEC_ERROR;
+}
+int file_object_container_update(const file_object_container_layout_t *layout, uint32_t container_id, const file_object_container_write_t *writes, size_t write_count, const file_object_container_crypto_t *primary, const file_object_container_crypto_t *legacy) {
+    (void)layout; (void)container_id; (void)writes; (void)write_count; (void)primary; (void)legacy;
+    assert(false); return PICOKEYS_EXEC_ERROR;
+}
+int file_object_container_delete(const file_object_container_layout_t *layout, uint32_t container_id, const file_object_container_crypto_t *primary, const file_object_container_crypto_t *legacy) {
+    (void)layout; (void)container_id; (void)primary; (void)legacy;
+    assert(false); return PICOKEYS_EXEC_ERROR;
+}
+const file_object_authenticator_t *openpgp_object_manifest_authenticator(void) { assert(false); return NULL; }
+const file_object_record_protector_t *openpgp_object_record_protector(void) { assert(false); return NULL; }
+const file_object_authenticator_t *openpgp_piv_object_manifest_authenticator(void) { assert(false); return NULL; }
+const file_object_record_protector_t *openpgp_piv_object_record_protector(void) { assert(false); return NULL; }
+bool piv_key_operation_authorized(uint16_t operation, bool internal_firmware) { (void)operation; (void)internal_firmware; assert(false); return false; }
+bool openpgp_vault_backup_authorized(openpgp_vault_app_t app) { (void)app; assert(false); return false; }
+int file_object_policy_hash(const_byte_array_t policy, uint8_t hash[FILE_OBJECT_POLICY_HASH_SIZE]) {
     (void)policy; (void)hash; assert(false); return PICOKEYS_EXEC_ERROR;
 }
 void file_initialize_flash(bool hard) { assert(!hard); }

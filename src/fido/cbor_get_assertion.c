@@ -329,16 +329,7 @@ int cbor_get_assertion(const uint8_t *data, size_t len, bool next) {
         if (!pinUvAuthParam.present) {
             if (get_opts() & FIDO2_OPT_AUV) CBOR_ERROR(CTAP2_ERR_PUAT_REQUIRED);
             if (file_has_data(ef_pin) && !keydev_unlocked) {
-                bool has_u2f = false;
-                for (size_t i = 0; i < allowList_len; i++) {
-                    if (allowList[i].type.present && allowList[i].id.present &&
-                        strcmp(allowList[i].type.data, "public-key") == 0 &&
-                        u2f_load_key(rp_id_hash, allowList[i].id.data, allowList[i].id.len, NULL) == PICOKEYS_OK) {
-                        has_u2f = true;
-                        break;
-                    }
-                }
-                if (!has_u2f) CBOR_ERROR(CTAP2_ERR_PUAT_REQUIRED);
+                CBOR_ERROR(CTAP2_ERR_PUAT_REQUIRED);
             }
         }
         if (pinUvAuthParam.present == true) { //6.1

@@ -48,6 +48,10 @@ foreach(component IN ITEMS fido openpgp hsm)
         COMPILE_OPTIONS "-Wall;-Wextra"
     )
 endforeach()
+# Author-written C files outside the components above get the same warning flags.
+set_source_files_properties(src/integration.c src/app_registry.c pico-keys-sdk/src/otp/otp_root.c PROPERTIES
+    COMPILE_OPTIONS "-Wall;-Wextra"
+)
 # Use OpenPGP's standard PIN semantics by default; optional upstream admin-less mode is disabled.
 pico_set_program_name(pico_all "Pico All")
 pico_set_program_version(pico_all "8.3")

@@ -34,7 +34,7 @@ int verify_key(const uint8_t *appId, const uint8_t *keyHandle, mbedtls_ecp_keypa
     if (key == NULL) {
         mbedtls_ecdsa_init(&ctx);
         key = &ctx;
-        if (derive_key(appId, false, (uint8_t *) keyHandle, MBEDTLS_ECP_DP_SECP256R1, &ctx) != 0) {
+        if (derive_key(appId, false, (uint8_t *)keyHandle, MBEDTLS_ECP_DP_SECP256R1, &ctx) != 0) {
             mbedtls_ecdsa_free(&ctx);
             return -3;
         }
@@ -56,8 +56,9 @@ int verify_key(const uint8_t *appId, const uint8_t *keyHandle, mbedtls_ecp_keypa
     return mbedtls_ct_memcmp(keyHandle + KEY_PATH_LEN, hmac, sizeof(hmac));
 }
 
-int derive_key_from_root(const uint8_t root[32], const uint8_t *app_id, bool new_key, uint8_t *key_handle, int curve, mbedtls_ecp_keypair *key) {
-    uint8_t outk[67] = { 0 }; //SECP521R1 key is 66 bytes length
+int derive_key_from_root(const uint8_t root[32], const uint8_t *app_id, bool new_key, uint8_t *key_handle, int curve,
+                         mbedtls_ecp_keypair *key) {
+    uint8_t outk[67] = { 0 }; // SECP521R1 key is 66 bytes length
     int r = 0;
     memcpy(outk, root, 32);
     const mbedtls_md_info_t *md_info = mbedtls_md_info_from_type(MBEDTLS_MD_SHA512);
@@ -68,7 +69,8 @@ int derive_key_from_root(const uint8_t root[32], const uint8_t *app_id, bool new
             val |= 0x80000000;
             memcpy(&key_handle[i * sizeof(uint32_t)], &val, sizeof(uint32_t));
         }
-        r = mbedtls_hkdf(md_info, &key_handle[i * sizeof(uint32_t)], sizeof(uint32_t), outk, 32, outk + 32, 32, outk, sizeof(outk));
+        r = mbedtls_hkdf(md_info, &key_handle[i * sizeof(uint32_t)], sizeof(uint32_t), outk, 32, outk + 32, 32, outk,
+                         sizeof(outk));
         if (r != 0) {
             mbedtls_platform_zeroize(outk, sizeof(outk));
             return r;
@@ -78,7 +80,8 @@ int derive_key_from_root(const uint8_t root[32], const uint8_t *app_id, bool new
         uint8_t key_base[CTAP_APPID_SIZE + KEY_PATH_LEN];
         memcpy(key_base, app_id, CTAP_APPID_SIZE);
         memcpy(key_base + CTAP_APPID_SIZE, key_handle, KEY_PATH_LEN);
-        if ((r = mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), outk, 32, key_base, sizeof(key_base), key_handle + 32)) != 0) {
+        if ((r = mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), outk, 32, key_base, sizeof(key_base),
+                                 key_handle + 32)) != 0) {
             mbedtls_platform_zeroize(outk, sizeof(outk));
             return r;
         }
@@ -104,7 +107,7 @@ int derive_key_from_root(const uint8_t root[32], const uint8_t *app_id, bool new
 }
 
 int derive_key(const uint8_t *app_id, bool new_key, uint8_t *key_handle, int curve, mbedtls_ecp_keypair *key) {
-    uint8_t root[32] = {0};
+    uint8_t root[32] = { 0 };
     int ret = load_keydev(root);
     if (ret == PICOKEYS_OK) {
         ret = derive_key_from_root(root, app_id, new_key, key_handle, curve, key);

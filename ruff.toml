@@ -1,0 +1,6 @@
+# Ruff settings for the Python tools (firmware.py and tests/).
+target-version = "py310"
+line-length = 120
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]

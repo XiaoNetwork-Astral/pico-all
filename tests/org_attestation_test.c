@@ -64,10 +64,11 @@ int file_put_data(file_t *f, const_byte_array_t data) {
 }
 bool flash_commit_sync(uint32_t timeout) { (void)timeout; return !fail_commit; }
 void derive_kbase(uint8_t out[32]) { memset(out, 0x29, 32); }
+// Deterministic xorshift bytes; /dev/urandom does not exist on the Windows host build.
 int random_fill_iterator(void *ctx, unsigned char *out, size_t n) {
-    (void)ctx;
-    FILE *f = fopen("/dev/urandom", "rb"); assert(f);
-    assert(fread(out, 1, n, f) == n); fclose(f); return 0;
+    (void)ctx; static uint32_t seed = 0x2468ace1;
+    for (size_t i = 0; i < n; i++) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; out[i] = (uint8_t)seed; }
+    return 0;
 }
 int random_fill_buffer(byte_array_t b) { return random_fill_iterator(NULL, b.data, b.len); }
 uint32_t button_timeout_seconds(void) { return 0; }

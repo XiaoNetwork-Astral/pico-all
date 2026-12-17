@@ -41,6 +41,16 @@ static void phy_led_defaults(phy_data_t *phy) {
     }
 }
 
+static void phy_apply_defaults(phy_data_t *phy) {
+    if (!phy->enabled_usb_itf_present) {
+        phy->enabled_usb_itf = PHY_USB_ITF_ALL;
+        phy->enabled_usb_itf_present = true;
+    }
+    if (!phy->led_order_present) {
+        phy->led_order = PHY_LED_ORDER_RGB;
+    }
+}
+
 int phy_serialize_data(const phy_data_t *phy, byte_buffer_t *data) {
     if (!phy || !data || data->len > data->capacity || !data->data || data->capacity - data->len < PHY_MAX_SIZE) {
         return PICOKEYS_ERR_NULL_PARAM;
@@ -134,7 +144,7 @@ int phy_serialize_data(const phy_data_t *phy, byte_buffer_t *data) {
     return PICOKEYS_OK;
 }
 
-int phy_unserialize_data(const_byte_array_t data, phy_data_t *phy) {
+static int phy_parse(const_byte_array_t data, phy_data_t *phy, bool skip_unknown) {
     if (!phy || !data.data || data.len == 0 || data.len > UINT16_MAX) {
         return PICOKEYS_ERR_NULL_PARAM;
     }
@@ -259,27 +269,30 @@ int phy_unserialize_data(const_byte_array_t data, phy_data_t *phy) {
                 phy->led_status_present = true;
                 break;
             default:
-                return PICOKEYS_WRONG_DATA;
+                // Only the stored config may come from newer firmware. Host writes stay strict.
+                if (!skip_unknown) return PICOKEYS_WRONG_DATA;
+                break;
         }
         p += tlen;
     }
     if (p != end) return PICOKEYS_WRONG_DATA;
-    if (!phy->enabled_usb_itf_present) {
-        phy->enabled_usb_itf = PHY_USB_ITF_ALL;
-        phy->enabled_usb_itf_present = true;
-    }
-    if (!phy->led_order_present) {
-        phy->led_order = PHY_LED_ORDER_RGB;
-    }
+    phy_apply_defaults(phy);
     return PICOKEYS_OK;
+}
+
+int phy_unserialize_data(const_byte_array_t data, phy_data_t *phy) {
+    return phy_parse(data, phy, false);
 }
 
 int phy_init(void) {
     memset(&phy_data, 0, sizeof(phy_data_t));
     int ret = phy_load();
-    if (ret == PICOKEYS_OK) {
-        phy_led_defaults(&phy_data);
+    if (ret != PICOKEYS_OK) {
+        // A rejected stored config may be half-parsed. Boot from clean defaults; the stored file is not touched.
+        memset(&phy_data, 0, sizeof(phy_data_t));
+        phy_apply_defaults(&phy_data);
     }
+    phy_led_defaults(&phy_data);
     return ret;
 }
 
@@ -298,7 +311,8 @@ int phy_save(void) {
 
 int phy_load(void) {
     if (file_has_data(ef_phy)) {
-        return phy_unserialize_data(CONST_BYTE_ARRAY(file_get_data(ef_phy), file_get_size(ef_phy)), &phy_data);
+        // The stored config may have been written by newer firmware: skip unknown tags while loading.
+        return phy_parse(CONST_BYTE_ARRAY(file_get_data(ef_phy), file_get_size(ef_phy)), &phy_data, true);
     }
     return PICOKEYS_OK;
 }
