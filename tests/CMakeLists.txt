@@ -300,4 +300,17 @@ target_include_directories(get_assertion_puat_test PRIVATE
 target_compile_options(get_assertion_puat_test PRIVATE -ffunction-sections -fdata-sections -UNDEBUG)
 target_link_options(get_assertion_puat_test PRIVATE -Wl,--gc-sections)
 add_test(NAME getassertion_pin_gate_rejects_u2f_handle COMMAND get_assertion_puat_test)
+
+add_executable(token_auth_test token_auth_test.c ../src/fido/cbor_client_pin.c)
+target_link_libraries(token_auth_test PRIVATE u2f_test_crypto)
+target_compile_definitions(token_auth_test PRIVATE ENABLE_EMULATION)
+target_include_directories(token_auth_test PRIVATE $<TARGET_PROPERTY:get_assertion_puat_test,INCLUDE_DIRECTORIES>)
+target_compile_options(token_auth_test PRIVATE -ffunction-sections -fdata-sections -UNDEBUG)
+target_link_options(token_auth_test PRIVATE -Wl,--gc-sections)
+# MinGW resolves references from unused CTAP handlers before section GC.
+if(MINGW AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(token_auth_test PRIVATE -O1 -flto)
+    target_link_options(token_auth_test PRIVATE -O1 -flto)
+endif()
+add_test(NAME token_auth_lifetime_and_permissions COMMAND token_auth_test)
 set_tests_properties(getassertion_pin_gate_rejects_u2f_handle PROPERTIES TIMEOUT 15)

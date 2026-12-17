@@ -57,7 +57,7 @@ typedef struct Credential {
     CredOptions opts;
     bool u2f;
     bool imported;
-    bool require_button;
+    const bool *require_button;
     bool present;
     uint64_t rtc_creation;
 } Credential;

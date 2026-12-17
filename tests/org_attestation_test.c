@@ -71,6 +71,7 @@ int random_fill_iterator(void *ctx, unsigned char *out, size_t n) {
     return 0;
 }
 int random_fill_buffer(byte_array_t b) { return random_fill_iterator(NULL, b.data, b.len); }
+bool needs_power_cycle;
 uint32_t button_timeout_seconds(void) { return 0; }
 int wait_button_pressed_timeout(uint32_t seconds) { assert(seconds == 60); ++touches; return touch_result; }
 int verify(uint8_t protocol, const uint8_t *key, const uint8_t *data, uint16_t len, uint8_t *mac) {

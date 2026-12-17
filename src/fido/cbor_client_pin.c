@@ -127,8 +127,8 @@ void clearUserVerifiedFlag(void) {
 }
 
 void clearPinUvAuthTokenPermissionsExceptLbw(void) {
-    if (paut.in_use == true && paut.permissions != CTAP_PERMISSION_LBW) {
-        paut.permissions = CTAP_PERMISSION_LBW;
+    if (paut.in_use == true && (paut.permissions & ~CTAP_PERMISSION_LBW) != 0) {
+        paut.permissions &= CTAP_PERMISSION_LBW;
         fido_object_authorization_session_invalidate();
     }
 }
@@ -145,7 +145,7 @@ static void stopUsingPinUvAuthToken(void) {
     paut.user_present = paut.user_verified = false;
     user_present_time_limit = 0;
     if (token_active) {
-        fido_object_authorization_session_invalidate();
+        resetPinUvAuthToken();
     }
 }
 
@@ -230,6 +230,7 @@ static void resetAuthToken(bool persistent) {
     uint8_t t[32];
     random_fill_buffer(BYTE_ARRAY(t, sizeof(t)));
     file_put_data(ef, CONST_BYTE_ARRAY(t, sizeof(t)));
+    mbedtls_platform_zeroize(t, sizeof(t));
     flash_commit();
 }
 
@@ -281,8 +282,6 @@ int decrypt(uint8_t protocol, const uint8_t *key, const uint8_t *in, uint16_t in
 
 int verify(uint8_t protocol, const uint8_t *key, const uint8_t *data, uint16_t len, uint8_t *sign) {
     uint8_t hmac[32];
-    //if (paut.in_use == false)
-    //    return -2;
     int ret = mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), key, 32, data, len, hmac);
     if (ret != 0) {
         return ret;
@@ -294,6 +293,23 @@ int verify(uint8_t protocol, const uint8_t *key, const uint8_t *data, uint16_t l
         return mbedtls_ct_memcmp(sign, hmac, 32);
     }
     return -1;
+}
+
+int verify_paut(uint8_t protocol, const uint8_t *data, uint16_t len, uint8_t *sign, size_t sign_len) {
+    size_t expected_sign_len;
+    if (protocol == 1) {
+        expected_sign_len = 16;
+    }
+    else if (protocol == 2) {
+        expected_sign_len = 32;
+    }
+    else {
+        return -1;
+    }
+    if (paut.in_use == false || paut.data == NULL || paut.len != 32 || sign == NULL || sign_len != expected_sign_len || (data == NULL && len != 0)) {
+        return -1;
+    }
+    return verify(protocol, paut.data, data, len, sign);
 }
 
 int verify_hmac_secret(uint8_t protocol, const uint8_t *key, const uint8_t *data, uint16_t len, const uint8_t *sign, uint16_t sign_len) {
@@ -328,11 +344,12 @@ void pin_uv_auth_token_tick(void) {
     if (usage_timer == 0) {
         return;
     }
-    if (paut.in_use == true && (usage_timer + max_usage_time_period <= now || initial_usage_time_limit == 0 || initial_usage_time_limit + TRANSPORT_TIME_LIMIT <= now)) {
+    if (paut.in_use && ((uint32_t)(now - usage_timer) >= max_usage_time_period || initial_usage_time_limit == 0 ||
+                        (uint32_t)(now - initial_usage_time_limit) >= TRANSPORT_TIME_LIMIT)) {
         stopUsingPinUvAuthToken();
         return;
     }
-    if (user_present_time_limit == 0 || user_present_time_limit + TRANSPORT_TIME_LIMIT <= now) {
+    if (user_present_time_limit == 0 || (uint32_t)(now - user_present_time_limit) >= TRANSPORT_TIME_LIMIT) {
         clearUserPresentFlag();
     }
 }
@@ -781,6 +798,10 @@ int cbor_client_pin(const uint8_t *data, size_t len) {
         if (pinUvAuthProtocol != 1 && pinUvAuthProtocol != 2) {
             CBOR_ERROR(CTAP1_ERR_INVALID_PARAMETER);
         }
+        if ((pinUvAuthProtocol == 1 && pinHashEnc.len != 16) ||
+            (pinUvAuthProtocol == 2 && pinHashEnc.len != 16 + IV_SIZE)) {
+            CBOR_ERROR(CTAP1_ERR_INVALID_PARAMETER);
+        }
         if (subcommand == 0x5 && (permissions != 0 || rpId.present == true)) {
             CBOR_ERROR(CTAP1_ERR_INVALID_PARAMETER);
         }
@@ -800,6 +821,9 @@ int cbor_client_pin(const uint8_t *data, size_t len) {
         }
         if ((*file_get_data(ef_pin) & PIN_RETRY_COUNT_MASK) == 0) {
             CBOR_ERROR(CTAP2_ERR_PIN_BLOCKED);
+        }
+        if (needs_power_cycle) {
+            CBOR_ERROR(CTAP2_ERR_PIN_AUTH_BLOCKED);
         }
         if (mbedtls_mpi_read_binary(&hkey.ctx.mbed_ecdh.Qp.X, kax.data, kax.len) != 0) {
             CBOR_ERROR(CTAP1_ERR_INVALID_PARAMETER);

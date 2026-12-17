@@ -29,8 +29,8 @@ int cmd_authenticate(void) {
     CTAP_AUTHENTICATE_REQ *req = (CTAP_AUTHENTICATE_REQ *) apdu.data;
     CTAP_AUTHENTICATE_RESP *resp = (CTAP_AUTHENTICATE_RESP *) res_APDU;
     if (apdu.nc < CTAP_CHAL_SIZE + CTAP_APPID_SIZE + 1) return SW_WRONG_DATA();
-    if (apdu.nc != CTAP_CHAL_SIZE + CTAP_APPID_SIZE + 1 + req->keyHandleLen ||
-        req->keyHandleLen < KEY_HANDLE_LEN) return SW_INCORRECT_PARAMS();
+    if (apdu.nc != CTAP_CHAL_SIZE + CTAP_APPID_SIZE + 1u + req->keyHandleLen ||
+        req->keyHandleLen < KEY_HANDLE_LEN || req->keyHandleLen > CTAP_MAX_KH_SIZE) return SW_INCORRECT_PARAMS();
     if (P1(apdu) != CTAP_AUTH_ENFORCE && P1(apdu) != CTAP_AUTH_CHECK_ONLY) return SW_INCORRECT_P1P2();
     if (get_opts() & FIDO2_OPT_AUV) return SW_CONDITIONS_NOT_SATISFIED();
 

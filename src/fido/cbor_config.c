@@ -180,7 +180,7 @@ int cbor_config(const uint8_t *data, size_t len) {
     verify_payload[32] = 0x0d;
     verify_payload[33] = (uint8_t)subcommand;
     memcpy(verify_payload + 34, raw_subpara, raw_subpara_len);
-    error = verify((uint8_t)pinUvAuthProtocol, paut.data, verify_payload, (uint16_t)(32 + 1 + 1 + raw_subpara_len), pinUvAuthParam.data);
+    error = verify_paut((uint8_t)pinUvAuthProtocol, verify_payload, (uint16_t)(32 + 1 + 1 + raw_subpara_len), pinUvAuthParam.data, pinUvAuthParam.len);
     free(verify_payload);
     if (error != CborNoError) {
         CBOR_ERROR(CTAP2_ERR_PIN_AUTH_INVALID);
@@ -198,10 +198,16 @@ int cbor_config(const uint8_t *data, size_t len) {
             if (has_keydev_dec == false) {
                 CBOR_ERROR(CTAP2_ERR_PIN_AUTH_INVALID);
             }
-            file_put_data(ef_keydev, CONST_BYTE_ARRAY(keydev_dec, sizeof(keydev_dec)));
-            mbedtls_platform_zeroize(keydev_dec, sizeof(keydev_dec));
-            file_put_data(ef_keydev_enc, CONST_BYTE_ARRAY(NULL, 0)); // Set ef to 0 bytes
+            int ret = encrypt_keydev_f1(keydev_dec);
+            if (ret != PICOKEYS_OK) {
+                CBOR_ERROR(CTAP2_ERR_PROCESSING);
+            }
+            if (file_put_data(ef_keydev_enc, CONST_BYTE_ARRAY(NULL, 0)) != PICOKEYS_OK) {
+                CBOR_ERROR(CTAP2_ERR_PROCESSING);
+            }
             flash_commit();
+            mbedtls_platform_zeroize(keydev_dec, sizeof(keydev_dec));
+            has_keydev_dec = false;
         }
         else if (vendorCommandId == CTAP_CONFIG_AUT_ENABLE) {
             if (!file_has_data(ef_keydev)) {
@@ -214,26 +220,59 @@ int cbor_config(const uint8_t *data, size_t len) {
                 CBOR_ERROR(CTAP1_ERR_INVALID_PARAMETER);
             }
 
+            uint32_t keydev_size = file_get_size(ef_keydev);
+            uint8_t format = *file_get_data(ef_keydev);
+            if (keydev_size != 32 && keydev_size != 33 && keydev_size != 61) {
+                CBOR_ERROR(CTAP2_ERR_INTEGRITY_FAILURE);
+            }
+            if ((keydev_size == 33 && format != 0x01) || (keydev_size == 61 && format != 0x02 && format != 0x03)) {
+                CBOR_ERROR(CTAP2_ERR_INTEGRITY_FAILURE);
+            }
+
             mbedtls_chachapoly_context chatx;
             int ret = mse_decrypt_ct(vendorParamByteString.data, vendorParamByteString.len);
             if (ret != PICOKEYS_OK) {
                 CBOR_ERROR(CTAP1_ERR_INVALID_PARAMETER);
             }
 
-            uint8_t key_dev_enc[12 + 32 + 16];
+            uint8_t keydev[32] = { 0 };
+            ret = load_keydev(keydev);
+            if (ret != PICOKEYS_OK) {
+                mbedtls_platform_zeroize(keydev, sizeof(keydev));
+                CBOR_ERROR(CTAP2_ERR_PROCESSING);
+            }
+
+            uint8_t key_dev_enc[12 + sizeof(keydev) + 16] = { 0 };
             random_fill_buffer(BYTE_ARRAY(key_dev_enc, 12));
             mbedtls_chachapoly_init(&chatx);
-            mbedtls_chachapoly_setkey(&chatx, vendorParamByteString.data);
-            ret = mbedtls_chachapoly_encrypt_and_tag(&chatx, file_get_size(ef_keydev), key_dev_enc, NULL, 0, file_get_data(ef_keydev), key_dev_enc + 12, key_dev_enc + 12 + file_get_size(ef_keydev));
+            ret = mbedtls_chachapoly_setkey(&chatx, vendorParamByteString.data);
+            if (ret == 0) {
+                ret = mbedtls_chachapoly_encrypt_and_tag(&chatx, sizeof(keydev), key_dev_enc, NULL, 0, keydev, key_dev_enc + 12, key_dev_enc + 12 + sizeof(keydev));
+            }
             mbedtls_chachapoly_free(&chatx);
             if (ret != 0) {
+                mbedtls_platform_zeroize(keydev, sizeof(keydev));
+                mbedtls_platform_zeroize(key_dev_enc, sizeof(key_dev_enc));
                 CBOR_ERROR(CTAP1_ERR_INVALID_PARAMETER);
             }
 
-            file_put_data(ef_keydev_enc, CONST_BYTE_ARRAY(key_dev_enc, sizeof(key_dev_enc)));
+            ret = file_put_data(ef_keydev_enc, CONST_BYTE_ARRAY(key_dev_enc, sizeof(key_dev_enc)));
+            if (ret != PICOKEYS_OK) {
+                mbedtls_platform_zeroize(keydev, sizeof(keydev));
+                mbedtls_platform_zeroize(key_dev_enc, sizeof(key_dev_enc));
+                CBOR_ERROR(CTAP2_ERR_PROCESSING);
+            }
+
+            uint8_t zeros[61] = { 0 };
+            ret = file_put_data(ef_keydev, CONST_BYTE_ARRAY(zeros, keydev_size));
+            mbedtls_platform_zeroize(keydev, sizeof(keydev));
             mbedtls_platform_zeroize(key_dev_enc, sizeof(key_dev_enc));
-            file_put_data(ef_keydev, CONST_BYTE_ARRAY(key_dev_enc, file_get_size(ef_keydev))); // Overwrite ef with 0
-            file_put_data(ef_keydev, CONST_BYTE_ARRAY(NULL, 0)); // Set ef to 0 bytes
+            if (ret != PICOKEYS_OK) {
+                CBOR_ERROR(CTAP2_ERR_PROCESSING);
+            }
+            if (file_put_data(ef_keydev, CONST_BYTE_ARRAY(NULL, 0)) != PICOKEYS_OK) {
+                CBOR_ERROR(CTAP2_ERR_PROCESSING);
+            }
             flash_commit();
         }
         else if (vendorCommandId == CTAP_CONFIG_EA_UPLOAD) {
@@ -317,7 +356,7 @@ int cbor_config(const uint8_t *data, size_t len) {
         else if (vendorCommandId == CTAP_CONFIG_CREDENTIAL_BUTTON) {
             bool by_id = vendorParamByteString.present && vendorParamByteString.len == CRED_RESIDENT_LEN && !vendorParamIntPresent;
             bool by_slot = vendorParamIntPresent && !vendorParamByteString.present && vendorParamInt <= UINT8_MAX;
-            if (!vendorCommandIdPresent || !vendorParamBoolPresent || (!by_id && !by_slot)) {
+            if (!vendorCommandIdPresent || !vendorParamBoolPresent || vendorParamTextString.present || (!by_id && !by_slot)) {
                 CBOR_ERROR(CTAP1_ERR_INVALID_PARAMETER);
             }
             file_t *ef = by_id ? config_resident_credential_by_id(vendorParamByteString.data, vendorParamByteString.len) : config_resident_credential(vendorParamInt);
@@ -326,10 +365,10 @@ int cbor_config(const uint8_t *data, size_t len) {
                 CBOR_ERROR(CTAP2_ERR_NO_CREDENTIALS);
             }
             if (*vendorParamBool) {
-                metadata.properties |= FIDO_RESIDENT_PROPERTY_BUTTON;
+                metadata.properties = (metadata.properties & (uint8_t)~FIDO_RESIDENT_PROPERTY_BUTTON_MASK) | FIDO_RESIDENT_PROPERTY_BUTTON_TRUE;
             }
             else {
-                metadata.properties &= (uint8_t)~FIDO_RESIDENT_PROPERTY_BUTTON;
+                metadata.properties = (metadata.properties & (uint8_t)~FIDO_RESIDENT_PROPERTY_BUTTON_MASK) | FIDO_RESIDENT_PROPERTY_BUTTON_FALSE;
             }
             if (credential_resident_update_metadata(ef, &metadata) != PICOKEYS_OK) {
                 CBOR_ERROR(CTAP2_ERR_NOT_ALLOWED);

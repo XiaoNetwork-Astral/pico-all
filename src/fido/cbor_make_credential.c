@@ -21,6 +21,7 @@
 #include "ctap2_cbor.h"
 #include "hid/ctap_hid.h"
 #include "fido.h"
+#include "button.h"
 #include "ctap.h"
 #include "org_attestation.h"
 #include "files.h"
@@ -310,7 +311,7 @@ int cbor_make_credential(const uint8_t *data, size_t len) {
                 CBOR_ERROR(CTAP2_ERR_OPERATION_DENIED);
             }
 #ifndef ENABLE_EMULATION
-            button_pressed = phy_data.up_btn != 0;
+            button_pressed = button_timeout_seconds() != 0;
 #endif
             if (!file_has_data(ef_pin)) {
                 CBOR_ERROR(CTAP2_ERR_PIN_NOT_SET);
@@ -449,7 +450,7 @@ int cbor_make_credential(const uint8_t *data, size_t len) {
     }
     if (!((get_opts() & FIDO2_OPT_MCUV_NOTRQD) && options.rk != ptrue && options.uv != ptrue && pinUvAuthParam.present == false)) { //10.1
         if (pinUvAuthParam.present == true) { //11.1
-            int ret = verify((uint8_t)pinUvAuthProtocol, paut.data, clientDataHash.data, (uint16_t)clientDataHash.len, pinUvAuthParam.data);
+            int ret = verify_paut((uint8_t)pinUvAuthProtocol, clientDataHash.data, (uint16_t)clientDataHash.len, pinUvAuthParam.data, pinUvAuthParam.len);
             if (ret != CborNoError) {
                 CBOR_ERROR(CTAP2_ERR_PIN_AUTH_INVALID);
             }
@@ -540,9 +541,17 @@ int cbor_make_credential(const uint8_t *data, size_t len) {
                     CBOR_ERROR(CTAP2_ERR_OPERATION_DENIED);
                 }
 #ifndef ENABLE_EMULATION
-                button_pressed = phy_data.up_btn != 0;
+                button_pressed = button_timeout_seconds() != 0;
 #endif
             }
+        }
+        else if (!(flags & FIDO2_AUT_FLAG_UP)) { // 14.2
+            if (check_user_presence() == false) {
+                CBOR_ERROR(CTAP2_ERR_OPERATION_DENIED);
+            }
+#ifndef ENABLE_EMULATION
+            button_pressed = button_timeout_seconds() != 0;
+#endif
         }
         flags |= FIDO2_AUT_FLAG_UP;
         clearUserPresentFlag();

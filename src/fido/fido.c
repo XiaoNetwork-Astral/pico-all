@@ -252,8 +252,10 @@ int load_keydev(uint8_t key[32]) {
         }
     }
 
-    if (pin_wrapped) {
+    if (pin_wrapped && !keydev_unlocked) {
         keydev_unlocked = true;
+        // Startup migration can run before a PIN-protected key is available.
+        credential_migrate_rp_secure();
     }
     return PICOKEYS_OK;
 }
@@ -400,7 +402,6 @@ void scan_all(void) {
     scan_files_fido();
 }
 
-extern bool needs_power_cycle;
 void init_fido(void) {
     fido_object_authorization_session_invalidate();
     keydev_unlocked = false;
@@ -409,17 +410,32 @@ void init_fido(void) {
 #ifdef ENABLE_OTP_APP
     init_otp();
 #endif
-    needs_power_cycle = false;
 }
 
 int wait_button_pressed(void) {
-    return wait_button_pressed_timeout(button_timeout_seconds());
+    bool previous_force_button_wait = force_button_wait;
+#if defined(FORCE_BUTTON_WAIT) && !defined(ENABLE_EMULATION)
+    force_button_wait = true;
+#endif
+    int ret = wait_button_pressed_timeout(button_timeout_seconds());
+    force_button_wait = previous_force_button_wait;
+    return ret;
 }
 
 int wait_button_pressed_timeout(uint32_t timeout_seconds) {
+    // This core runs button_task(), so waiting here would deadlock USB processing.
+#if defined(PICO_PLATFORM)
+    if (get_core_num() == 0) {
+        return 1;
+    }
+#elif defined(ESP_PLATFORM)
+    if (xTaskGetCurrentTaskHandle() == hcore0) {
+        return 1;
+    }
+#endif
     uint32_t val = EV_PRESS_BUTTON_WITH_TIMEOUT(timeout_seconds);
 #if defined(PICO_PLATFORM) || defined(ESP_PLATFORM)
-    queue_try_add(&card_to_usb_q, &val);
+    if (!queue_try_add(&card_to_usb_q, &val)) return 1;
     do {
         queue_remove_blocking(&usb_to_card_q, &val);
     } while (val != EV_BUTTON_PRESSED && val != EV_BUTTON_TIMEOUT && val != EV_BUTTON_CANCELLED);
@@ -437,7 +453,7 @@ uint32_t user_present_time_limit = 0;
 
 static bool check_user_presence_internal(uint32_t timeout_seconds, bool honor_force) {
     (void) honor_force;
-    if (user_present_time_limit == 0 || user_present_time_limit + TRANSPORT_TIME_LIMIT < board_millis()) {
+    if (user_present_time_limit == 0 || (uint32_t)(board_millis() - user_present_time_limit) >= TRANSPORT_TIME_LIMIT) {
         bool previous_force_button_wait = force_button_wait;
 #ifdef FORCE_BUTTON_WAIT
         if (honor_force) {
@@ -460,7 +476,11 @@ bool check_user_presence(void) {
 
 bool check_user_presence_for_credential(bool require_button) {
     uint32_t timeout_seconds = require_button ? button_timeout_seconds() : 0;
+#if defined(FORCE_BUTTON_WAIT) && !defined(ENABLE_EMULATION)
+    return check_user_presence_internal(timeout_seconds, require_button);
+#else
     return check_user_presence_internal(timeout_seconds, false);
+#endif
 }
 
 void fido_led_3_blinks(void) {

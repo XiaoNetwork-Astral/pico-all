@@ -183,7 +183,7 @@ int random_fill_iterator(void *a0, unsigned char *a1, size_t a2) {
     abort();
 }
 char *rp_id = NULL, *user_name = NULL, *display_name = NULL;
-int verify(uint8_t a0, const uint8_t *a1, const uint8_t *a2, uint16_t a3, uint8_t *a4) {
+int verify_paut(uint8_t a0, const uint8_t *a1, uint16_t a2, uint8_t *a3, size_t a4) {
     (void)a0;
     (void)a1;
     (void)a2;

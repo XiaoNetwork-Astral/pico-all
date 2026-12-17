@@ -17,6 +17,7 @@ static uint8_t values[5][2048];
 static size_t lengths[5];
 file_t *ef_pin = &entries[0].file;
 bool keydev_unlocked;
+bool needs_power_cycle;
 static unsigned legacy_reads, writes, commits;
 static bool fail_write;
 static uint8_t legacy_root[32] = {17};
@@ -124,6 +125,23 @@ static void command_tests(void) {
     puts("PASS real U2F register/authenticate, attestation, presence timeout and alwaysUv");
 }
 
+static void check_brainpool_reload(void) {
+    const int groups[] = {MBEDTLS_ECP_DP_BP256R1, MBEDTLS_ECP_DP_BP384R1, MBEDTLS_ECP_DP_BP512R1};
+    uint8_t app[32] = {9}, handle[KEY_HANDLE_LEN] = {0};
+    for (unsigned group = 0; group < sizeof(groups) / sizeof(groups[0]); ++group) {
+        for (unsigned i = 0; i < 6; ++i) {
+            mbedtls_ecp_keypair created, loaded;
+            mbedtls_ecp_keypair_init(&created);
+            mbedtls_ecp_keypair_init(&loaded);
+            assert(derive_key_from_root(legacy_root, app, true, handle, groups[group], &created) == 0);
+            assert(derive_key_from_root(legacy_root, app, false, handle, groups[group], &loaded) == 0);
+            assert(mbedtls_ecp_point_cmp(&created.Q, &loaded.Q) == 0);
+            mbedtls_ecp_keypair_free(&created);
+            mbedtls_ecp_keypair_free(&loaded);
+        }
+    }
+}
+
 int main(void) {
     uint16_t ids[]={EF_PIN,EF_KEY_DEV,EF_U2F_ROOT,EF_U2F_CERT,EF_OTP_PIN};
     for(size_t i=0;i<5;i++) entries[i].fid=ids[i];
@@ -168,6 +186,7 @@ int main(void) {
     assert(u2f_ensure_root()==0);
     assert(u2f_load_key(app,handle,sizeof(handle),NULL)!=0); // reset retires old handles
     mbedtls_ecp_keypair_free(&original); mbedtls_ecp_keypair_free(&loaded);
+    check_brainpool_reload();
     puts("PASS independent U2F root, locked FIDO2 isolation, legacy PIN gate, integrity and reset");
 }
 
