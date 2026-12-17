@@ -47,7 +47,9 @@ python firmware.py diagnose pico_all-8.4-unsigned.signed.uf2
 
 Neither command reboots the board or writes flash or OTP. Include the report, physical board model, previous firmware and picotool version in your issue. Never share a private key, full OTP dump or flash backup. A valid file signature alone cannot establish that the board trusts its signer.
 
-Here OTP means one-time programmable memory. Starting with 8.4, a board with Secure Boot off can use NO-OTP mode with a recognized legacy Pico Keys layout on page 58, empty unlocked pages 56–57, and either blank application storage or an existing Pico All filesystem. The firmware checks the complete pattern. A page lock alone is inconclusive. Legacy keys and credentials are not imported.
+Here OTP means one-time programmable memory. Starting with 8.4, a board with Secure Boot off can use NO-OTP mode with a recognized legacy Pico Keys layout on page 58 and empty, unlocked pages 56–57. Application storage must be fully erased, contain only the recognized initialization metadata of an empty Pico Keys filesystem, or already use the Pico All format. A page lock alone is inconclusive.
+
+PicoFIDO may have written a device key or certificate even if you never registered a passkey. The firmware treats those files as data and does not import legacy keys or credentials.
 
 Other layouts, incompatible storage or a missing protected root can still prevent startup. Preserve the original data if the layout is uncertain. Erasing flash cannot reset OTP.
 

@@ -53,6 +53,7 @@ extern void flash_task(void);
 extern void low_flash_init(void);
 extern bool flash_storage_blank(void);
 extern bool flash_storage_is_pico_all(void);
+extern bool flash_storage_is_empty_legacy(void);
 extern int low_flash_first_init(void);
 extern int low_flash_recover_journal(bool force);
 extern void flash_commit(void);

@@ -71,11 +71,70 @@ bool flash_storage_is_pico_all(void) {
     return start_data_pool < end_rom_pool && flash_read_uint32(end_rom_pool + sizeof(uintptr_t)) == FLASH_STORAGE_FORMAT;
 }
 
-bool flash_storage_blank(void) {
-    if (start_data_pool >= end_flash) return false;
-    for (uintptr_t p = start_data_pool; p < end_flash; ++p)
-        if (flash_read_uint8(p) != 0xff) return false;
+static bool range_erased(uintptr_t start, uintptr_t end) {
+    uint8_t block[128];
+    while (start < end) {
+        size_t n = MIN(sizeof(block), end - start);
+        if (flash_read_block(start, BYTE_ARRAY(block, n)) != PICOKEYS_OK) return false;
+        for (size_t i = 0; i < n; ++i)
+            if (block[i] != 0xff) return false;
+        start += n;
+    }
     return true;
+}
+
+bool flash_storage_blank(void) {
+    return start_data_pool < end_flash && range_erased(start_data_pool, end_flash);
+}
+
+/* The legacy RP2350 format is fixed, independent of host pointer and sector sizes. */
+enum {
+    LEGACY_SECTOR = 4096, LEGACY_SLOT = 32, LEGACY_STATUS = 28, LEGACY_DONE = 0xfc,
+    LEGACY_ROM_HEAD = LEGACY_SECTOR - 12, LEGACY_DATA_HEAD = LEGACY_SECTOR - 20
+};
+
+static bool legacy_sector_matches(uintptr_t sector, size_t offset, const void *expected, size_t len) {
+    uint8_t actual[2 * LEGACY_SLOT];
+    return len <= sizeof(actual) && offset <= LEGACY_SECTOR - len &&
+           flash_read_block(sector + offset, BYTE_ARRAY(actual, len)) == PICOKEYS_OK &&
+           !memcmp(actual, expected, len) && range_erased(sector, sector + offset) &&
+           range_erased(sector + offset + len, sector + LEGACY_SECTOR);
+}
+
+/* Match only low_flash_first_init() from Pico Keys SDK c9a7227, before or after
+ * its first commit. This is NOT erased storage for OTP root provisioning. */
+bool flash_storage_is_empty_legacy(void) {
+    if (end_flash <= start_data_pool || end_flash - start_data_pool < 9 * LEGACY_SECTOR ||
+        start_data_pool % LEGACY_SECTOR || end_flash % LEGACY_SECTOR || end_flash > UINT32_MAX)
+        return false;
+
+    const uintptr_t rom = end_flash - LEGACY_SECTOR;
+    const uint32_t data = (uint32_t)(rom - 4 * LEGACY_SECTOR);
+    const uintptr_t journal = data - LEGACY_SECTOR;
+    static const uint8_t empty_head[8] = {0};
+    if (!legacy_sector_matches(rom, LEGACY_ROM_HEAD, empty_head, sizeof(empty_head)) ||
+        !legacy_sector_matches(data, LEGACY_DATA_HEAD, empty_head, sizeof(empty_head)) ||
+        !range_erased(data + LEGACY_SECTOR, rom)) return false;
+
+    uint8_t status;
+    if (flash_read_block(journal + LEGACY_SLOT + LEGACY_STATUS, BYTE_ARRAY(&status, 1)) != PICOKEYS_OK ||
+        (status != 0xff && status != LEGACY_DONE)) return false;
+    uint8_t slots[2 * LEGACY_SLOT];
+    memset(slots, 0xff, sizeof(slots));
+    put_uint32_le(0x504a524eu, slots); // JOURNAL_MAGIC
+    put_uint32_le(data, slots + 4);
+    slots[LEGACY_STATUS] = LEGACY_DONE;
+    slots[LEGACY_SLOT + LEGACY_STATUS] = status;
+    if (!legacy_sector_matches(journal, 0, slots, sizeof(slots))) return false;
+    if (status == 0xff) return range_erased(start_data_pool, journal);
+
+    /* The first commit copies data, ROM and journal sectors to the redo area.
+     * Writing the journal sector itself leaves only DONE in the second slot. */
+    slots[LEGACY_SLOT + LEGACY_STATUS] = 0xff;
+    return legacy_sector_matches(journal - 3 * LEGACY_SECTOR, 0, slots, sizeof(slots)) &&
+           legacy_sector_matches(journal - 2 * LEGACY_SECTOR, LEGACY_ROM_HEAD, empty_head, sizeof(empty_head)) &&
+           legacy_sector_matches(journal - LEGACY_SECTOR, LEGACY_DATA_HEAD, empty_head, sizeof(empty_head)) &&
+           range_erased(start_data_pool, journal - 3 * LEGACY_SECTOR);
 }
 
 static size_t flash_record_length_size(uintptr_t base) {

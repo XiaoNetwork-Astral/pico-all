@@ -8,6 +8,8 @@
 #include <string.h>
 
 static uint8_t memory[256 * 1024];
+static uintptr_t read_base = (uintptr_t)memory;
+static uintptr_t read_error = UINTPTR_MAX;
 static file_entry_t tables[FILE_NAMESPACE_COUNT][4];
 file_entry_t *file_entries;
 const file_entry_t *file_last;
@@ -23,11 +25,20 @@ int flash_program_halfword(uintptr_t a, uint16_t v) { return flash_program_block
 int flash_program_word(uintptr_t a, uint32_t v) { return flash_program_block(a, CONST_BYTE_ARRAY((uint8_t *)&v, sizeof(v))); }
 int flash_program_uintptr(uintptr_t a, uintptr_t v) { return flash_program_block(a, CONST_BYTE_ARRAY((uint8_t *)&v, sizeof(v))); }
 uint16_t flash_read_uint16(uintptr_t a) { uint16_t v; memcpy(&v, (void *)a, sizeof(v)); return v; }
-uint32_t flash_read_uint32(uintptr_t a) { uint32_t v; memcpy(&v, (void *)a, sizeof(v)); return v; }
+uint32_t flash_read_uint32(uintptr_t a) {
+    uint32_t v;
+    assert(flash_read_block(a, BYTE_ARRAY((uint8_t *)&v, sizeof(v))) == PICOKEYS_OK);
+    return v;
+}
 uintptr_t flash_read_uintptr(uintptr_t a) { uintptr_t v; memcpy(&v, (void *)a, sizeof(v)); return v; }
 uint8_t flash_read_uint8(uintptr_t a) { return *(uint8_t *)a; }
 uint8_t *flash_read(uintptr_t a) { return (uint8_t *)a; }
-int flash_read_block(uintptr_t a, byte_array_t d) { memcpy(d.data, (void *)a, d.len); return PICOKEYS_OK; }
+int flash_read_block(uintptr_t a, byte_array_t d) {
+    assert(a >= read_base && d.len <= sizeof(memory) && a - read_base <= sizeof(memory) - d.len);
+    if (a <= read_error && read_error - a < d.len) return PICOKEYS_ERR_MEMORY_FATAL;
+    memcpy(d.data, memory + (a - read_base), d.len);
+    return PICOKEYS_OK;
+}
 void low_flash_commit(void) {}
 bool low_flash_commit_sync(uint32_t ms) { (void)ms; return true; }
 int low_flash_recover_journal(bool force) { (void)force; return PICOKEYS_ERR_FILE_NOT_FOUND; }
@@ -35,6 +46,59 @@ int low_flash_first_init(void) {
     flash_program_uintptr(end_rom_pool, 0);
     flash_program_uintptr(end_data_pool, 0);
     return PICOKEYS_OK;
+}
+
+static void test_legacy_storage(void) {
+    /* Tail of a 4 MiB RP2350 image. Use the on-device addresses even on 64-bit hosts. */
+    const uintptr_t end = 0x103fe000;
+    read_base = end - sizeof(memory);
+    flash_set_bounds(read_base, end);
+    memset(memory, 0xff, sizeof(memory));
+    assert(flash_storage_blank() && !flash_storage_is_empty_legacy());
+    read_error = read_base;
+    assert(!flash_storage_blank());
+    read_error = UINTPTR_MAX;
+
+    /* Bytes produced by c9a7227 low_flash_first_init(), then by low_flash_task(). */
+    uint8_t *tail = memory + sizeof(memory);
+    static const uint8_t journal[] = {0x4e,0x52,0x4a,0x50,0x00,0x90,0x3f,0x10};
+    memset(tail - 0x4014, 0, 8);
+    memset(tail - 0x000c, 0, 8);
+    assert(!flash_storage_is_empty_legacy()); // Empty list heads alone are ambiguous.
+    memcpy(tail - 0x6000, journal, sizeof(journal));
+    tail[-0x5fe4] = 0xfc;
+    for (unsigned committed = 0; committed < 2; ++committed) {
+        if (committed) {
+            memcpy(tail - 0x9000, tail - 0x6000, 4096);
+            memcpy(tail - 0x8000, tail - 0x1000, 4096);
+            memcpy(tail - 0x7000, tail - 0x5000, 4096);
+            assert(!flash_storage_is_empty_legacy()); // Incomplete commit.
+            tail[-0x5fc4] = 0xfc;
+        }
+        assert(!flash_storage_blank() && !flash_storage_is_pico_all());
+        assert(flash_storage_is_empty_legacy());
+        /* Dangling data, redo copies, journal slots, both headers and reserved bytes. */
+        static const size_t offsets[] = {
+            sizeof(memory), 0x9000, 0x8fe4, 0x700c, 0x6014, 0x6001, 0x6000, 0x5ffc,
+            0x5ff8, 0x5fe4, 0x5fe0, 0x5fc4, 0x5000, 0x4015, 0x4014, 0x400d,
+            0x3000, 0x1000, 0x000d, 0x000c, 0x0008, 0x0001
+        };
+        for (size_t i = 0; i < sizeof(offsets)/sizeof(offsets[0]); ++i) {
+            uint8_t *p = tail - offsets[i];
+            *p ^= 2; // DONE becomes PENDING.
+            assert(!flash_storage_is_empty_legacy());
+            *p ^= 2;
+            read_error = end - offsets[i];
+            assert(!flash_storage_is_empty_legacy());
+            read_error = UINTPTR_MAX;
+        }
+        assert(flash_storage_is_empty_legacy());
+    }
+    flash_set_bounds(end - 0x8000, end);
+    assert(!flash_storage_is_empty_legacy());
+    flash_set_bounds(read_base, end - 1);
+    assert(!flash_storage_is_empty_legacy());
+    read_base = (uintptr_t)memory;
 }
 static bool count_dynamic(file_t *f, void *ctx) {
     assert(f->namespace_id == file_namespace_current());
@@ -93,6 +157,7 @@ static void test_routing(void) {
 }
 
 int main(void) {
+    test_legacy_storage();
     memset(memory, 0xff, sizeof(memory));
     for (unsigned ns = 0; ns < FILE_NAMESPACE_COUNT; ++ns) {
         tables[ns][0] = (file_entry_t){.fid=0x3f00, .parent=0xff, .type=FILE_TYPE_DF};
